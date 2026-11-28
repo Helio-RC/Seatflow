@@ -1056,8 +1056,8 @@ This cannot be undone.</value>
   <data name="Seating_ContinuousProgressFmt" xml:space="preserve">
     <value>Generating continuously: #{0} (release to stop)</value>
   </data>
-  <data name="Seating_DiscardAndLeave" xml:space="preserve">
-    <value>Discard and leave</value>
+  <data name="Seating_Discard" xml:space="preserve">
+    <value>Discard</value>
   </data>
   <data name="Seating_EmptySeatFmt" xml:space="preserve">
     <value>Empty seat - {0}</value>
@@ -1100,6 +1100,102 @@ This cannot be undone.</value>
   </data>
   <data name="Seating_GenerateHoldTip" xml:space="preserve">
     <value>Press and hold to keep generating; release to stop</value>
+  </data>
+  <data name="Seating_ImportCommentHint" xml:space="preserve">
+    <value>Tweak in SeatFlow and export again when possible; if you must edit seats in the sheet, cut and paste the cell instead of retyping the name — retyping may make the chart impossible to re-import.</value>
+  </data>
+  <data name="Seating_ImportCorrupted" xml:space="preserve">
+    <value>The file is corrupted. Please export it again.</value>
+  </data>
+  <data name="Seating_ImportIssueAmbiguousFmt" xml:space="preserve">
+    <value>Seat {0}: duplicate name &quot;{1}&quot; in the roster; left empty.</value>
+  </data>
+  <data name="Seating_ImportIssueDuplicateFmt" xml:space="preserve">
+    <value>Seat {0}: {1} is already seated elsewhere; left empty.</value>
+  </data>
+  <data name="Seating_ImportIssueUnknownFmt" xml:space="preserve">
+    <value>Seat {0}: &quot;{1}&quot; is not in the roster; left empty.</value>
+  </data>
+  <data name="Seating_ImportNotRosterHint" xml:space="preserve">
+    <value>This is a seat result file from the workbench, not a roster import.</value>
+  </data>
+  <data name="Seating_ImportNotSeatFlow" xml:space="preserve">
+    <value>This is not a seat chart exported by SeatFlow, or it was exported by an older SeatFlow version. Please re-export with the latest version and try again.</value>
+  </data>
+  <data name="Seating_ImportOptionCommit" xml:space="preserve">
+    <value>Import data</value>
+  </data>
+  <data name="Seating_ImportOptionTemporary" xml:space="preserve">
+    <value>Temporary</value>
+  </data>
+  <data name="Seating_ImportPrompt" xml:space="preserve">
+    <value>Only .xlsx seat charts exported by SeatFlow can be imported</value>
+  </data>
+  <data name="Seating_ImportResult" xml:space="preserve">
+    <value>Import result</value>
+  </data>
+  <data name="Seating_ImportResultTip" xml:space="preserve">
+    <value>Import a seating arrangement from a SeatFlow-exported .xlsx seat chart so it can be edited further</value>
+  </data>
+  <data name="Seating_ImportRosterCopiedFmt" xml:space="preserve">
+    <value>The local roster differs; saved as &quot;{0}&quot;.</value>
+  </data>
+  <data name="Seating_ImportRosterCopySuffix" xml:space="preserve">
+    <value> (imported)</value>
+  </data>
+  <data name="Seating_ImportSaveAsNewVenue" xml:space="preserve">
+    <value>Save as new venue</value>
+  </data>
+  <data name="Seating_ImportSaveFailed" xml:space="preserve">
+    <value>Failed to save imported result</value>
+  </data>
+  <data name="Seating_ImportSnapshotDescFmt" xml:space="preserve">
+    <value>Imported from xlsx {0}</value>
+  </data>
+  <data name="Seating_ImportStructureChanged" xml:space="preserve">
+    <value>The worksheet structure has been modified. Please export it again.</value>
+  </data>
+  <data name="Seating_ImportSuccessFmt" xml:space="preserve">
+    <value>Restored {0} seats.</value>
+  </data>
+  <data name="Seating_ImportSummaryFmt" xml:space="preserve">
+    <value>Venue: {0}　Roster: {1}　Seats: {2}　Exported: {3}</value>
+  </data>
+  <data name="Seating_ImportTemporaryHint" xml:space="preserve">
+    <value>&quot;Temporary&quot; restores into this workspace only; &quot;Import data&quot; restores venue and roster data as needed</value>
+  </data>
+  <data name="Seating_ImportTemporarySuffix" xml:space="preserve">
+    <value> (temp)</value>
+  </data>
+  <data name="Seating_ImportTextDiffers" xml:space="preserve">
+    <value>The sheet differs from the exported result; the modified content was imported</value>
+  </data>
+  <data name="Seating_ImportTitle" xml:space="preserve">
+    <value>Re-import seating result</value>
+  </data>
+  <data name="Seating_ImportUnsavedMsg" xml:space="preserve">
+    <value>The current workspace has unsaved changes; continuing will overwrite the current result</value>
+  </data>
+  <data name="Seating_ImportUnsavedTitle" xml:space="preserve">
+    <value>The current seating has unsaved changes</value>
+  </data>
+  <data name="Seating_ImportUnsupportedLayout" xml:space="preserve">
+    <value>Freeform layouts cannot be restored yet; use a grid or circular venue.</value>
+  </data>
+  <data name="Seating_ImportUnsupportedVersion" xml:space="preserve">
+    <value>This file was exported by a newer SeatFlow version. Please upgrade first.</value>
+  </data>
+  <data name="Seating_ImportVenueConflictFmt" xml:space="preserve">
+    <value>A local venue with the same ID (&quot;{0}&quot;) differs and was not overwritten.</value>
+  </data>
+  <data name="Seating_ImportVenueConflictSaveMsg" xml:space="preserve">
+    <value>A local venue with the same ID differs. Save it as a new venue instead?</value>
+  </data>
+  <data name="Seating_ImportVenueCopySuffix" xml:space="preserve">
+    <value> (imported)</value>
+  </data>
+  <data name="Seating_ImportWarningsTitle" xml:space="preserve">
+    <value>Imported, with the following warnings</value>
   </data>
   <data name="Seating_InspectorShort" xml:space="preserve">
     <value>Panel</value>
@@ -1211,9 +1307,6 @@ This cannot be undone.</value>
   </data>
   <data name="Seating_Save" xml:space="preserve">
     <value>Save</value>
-  </data>
-  <data name="Seating_SaveAndLeave" xml:space="preserve">
-    <value>Save and leave</value>
   </data>
   <data name="Seating_SaveSnapshot" xml:space="preserve">
     <value>Save to snapshot</value>

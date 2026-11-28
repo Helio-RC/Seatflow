@@ -85,6 +85,26 @@
           </Button>
           <Border Classes="sf-sep-v" />
 
+          <!--  导入结果：从工作台导出的 xlsx 恢复工作区（手机档收进 ⋯ 菜单）  -->
+          <Button
+            x:Name="ImportResultButton"
+            AutomationProperties.Name="{x:Static lang:Resources.Seating_ImportResult}"
+            Classes="sf-btn"
+            Classes.sf-icon="{Binding Layout.IsNarrow}"
+            Command="{Binding ImportResultCommand}"
+            IsEnabled="{Binding !IsGenerating}"
+            IsVisible="{Binding !Layout.IsPhone}"
+            ToolTip.Tip="{x:Static lang:Resources.Seating_ImportResultTip}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <fic:FluentIcon FontSize="14" Icon="{x:Static ficEnum:Icon.ArrowImport}" />
+              <TextBlock
+                VerticalAlignment="Center"
+                Classes="sf-sm"
+                IsVisible="{Binding CommandTextVisible}"
+                Text="{x:Static lang:Resources.Seating_ImportResult}" />
+            </StackPanel>
+          </Button>
+
           <!--  保存快照（手机档收进 ⋯ 菜单）  -->
           <Button
             x:Name="SaveSnapshotButton"
@@ -239,6 +259,14 @@
             ToolTip.Tip="{x:Static lang:Resources.Shell_More}">
             <Button.Flyout>
               <MenuFlyout Placement="Bottom">
+                <MenuItem
+                  Command="{Binding ImportResultCommand}"
+                  Header="{x:Static lang:Resources.Seating_ImportResult}"
+                  IsEnabled="{Binding !IsGenerating}">
+                  <MenuItem.Icon>
+                    <fic:FluentIcon FontSize="14" Icon="{x:Static ficEnum:Icon.ArrowImport}" />
+                  </MenuItem.Icon>
+                </MenuItem>
                 <MenuItem
                   Command="{Binding SaveToSnapshotCommand}"
                   Header="{x:Static lang:Resources.Seating_SaveSnapshot}"

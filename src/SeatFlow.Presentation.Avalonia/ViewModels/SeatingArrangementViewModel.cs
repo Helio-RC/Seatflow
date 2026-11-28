@@ -361,11 +361,29 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
     // IFileDropHandler：.seatsets 数据包导入（原 Home 页职责，M3 迁移到默认入口页）
     // ═══════════════════════════════════════════════
 
-    IReadOnlyList<string> IFileDropHandler.AcceptedFileExtensions { get; } = [".seatsets"];
+    IReadOnlyList<string> IFileDropHandler.AcceptedFileExtensions { get; } = [".seatsets", ".xlsx"];
 
     async Task<bool> IFileDropHandler.HandleFileDropAsync(IReadOnlyList<string> filePaths, CancellationToken ct)
     {
         if (filePaths.Count == 0) return false;
+
+        // 工作台导出的座位结果：与「导入结果」按钮同一条流程
+        if (filePaths[0].EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!await ConfirmImportPreconditionsAsync()) return false;
+
+            StatusMessage = Resources.Seating_ImportNotRosterHint;
+            var path = filePaths[0];
+            var applied = await SafeExecuteAsync(async token =>
+            {
+                var content = await File.ReadAllBytesAsync(path, token);
+                await ImportResultCoreAsync(content, Path.GetFileName(path), token);
+            }, ImportTimeout, Resources.Seating_ImportTitle);
+
+            if (applied) InvalidateData();
+            return applied;
+        }
+
         var ok = await SeatSetsImportHelper.ImportAsync(filePaths[0], _services, Dialog, _logger, ct);
         if (ok)
         {
@@ -578,6 +596,13 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         _isRestoringWorkspace = true;
         try
         {
+            // 临时会场不在磁盘上：先摘出，重建列表后放回（否则刷新即丢）
+            var temporaryVenue = _temporaryVenueId == null
+                ? null
+                : VenueItems.FirstOrDefault(v => v.Id == _temporaryVenueId);
+            if (temporaryVenue != null)
+                VenueItems.Remove(temporaryVenue);
+
             var byId = summaries.ToDictionary(s => s.Id);
             for (var i = VenueItems.Count - 1; i >= 0; i--)
             {
@@ -624,6 +649,9 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
                     VenueItems.Move(current, target);
             }
 
+            if (temporaryVenue != null)
+                VenueItems.Insert(0, temporaryVenue);
+
             if (!string.IsNullOrEmpty(selectedId))
                 SelectedVenue = VenueItems.FirstOrDefault(v => v.Id == selectedId);
         }
@@ -645,6 +673,14 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         ct.ThrowIfCancellationRequested();
 
         var selectedId = SelectedDataset?.Id;
+
+        // 临时名单不在磁盘上：先摘出，重建列表后放回
+        var temporaryDataset = _temporaryDatasetId == null
+            ? null
+            : DatasetItems.FirstOrDefault(d => d.Id == _temporaryDatasetId);
+        if (temporaryDataset != null)
+            DatasetItems.Remove(temporaryDataset);
+
         var byId = datasets.ToDictionary(d => d.Id);
         for (var i = DatasetItems.Count - 1; i >= 0; i--)
         {
@@ -691,6 +727,9 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
                 DatasetItems.Move(current, target);
         }
 
+        if (temporaryDataset != null)
+            DatasetItems.Insert(0, temporaryDataset);
+
         if (!string.IsNullOrEmpty(selectedId))
             SelectedDataset = DatasetItems.FirstOrDefault(d => d.Id == selectedId);
     }
@@ -707,7 +746,13 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         }
 
         _workspace = await _facade.GetCurrentWorkspaceAsync();
-        if (_workspace == null) return;
+        if (_workspace == null)
+        {
+            // 门面里没有工作区（例如离开时选了"丢弃"）：页面也要回到初始态
+            if (HasGenerated || _currentPlan != null || SeatItems.Count > 0)
+                ResetWorkbench();
+            return;
+        }
 
         _currentLayout = await _facade.GetCurrentLayoutAsync();
         _currentPlan = _workspace.BuildSeatingPlan();
@@ -718,6 +763,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
             try
             {
                 var restored = VenueItems.FirstOrDefault(v => v.Id == _currentLayout.Id)
+                             ?? (_temporaryVenueId != null ? VenueItems.FirstOrDefault(v => v.Id == _temporaryVenueId) : null)
                              ?? VenueItems.FirstOrDefault();
                 // M6：首屏列表以 ID 占位，恢复工作区时回填真实名称
                 if (restored is not null && restored.Name == restored.Id && !string.IsNullOrEmpty(_currentLayout.Name))
@@ -753,6 +799,17 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
     {
         OnPropertyChanged(nameof(WorkbenchSubtitle));
         if (value == null || _isRestoringWorkspace) return;
+
+        // 临时项不在磁盘上，切到它不做加载
+        if (_temporaryVenueId != null && value.Id == _temporaryVenueId) return;
+
+        // 临时结果尚未保存时切走：三键拦截，避免静默丢弃
+        if (IsTemporaryResult && HasUnsavedChanges && value.Id != _currentLayout?.Id)
+        {
+            _ = HandleTemporaryVenueSwitchAsync(value.Id);
+            return;
+        }
+
         var venueId = value.Id;
         _ = SafeExecuteAsync(async () =>
         {
@@ -798,7 +855,16 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
     }
 
     partial void OnSelectedDatasetChanged(StudentDatasetInfo? value)
-        => OnPropertyChanged(nameof(WorkbenchSubtitle));
+    {
+        OnPropertyChanged(nameof(WorkbenchSubtitle));
+        if (value == null || _isRestoringWorkspace) return;
+        if (_temporaryDatasetId != null && value.Id == _temporaryDatasetId) return;
+
+        if (IsTemporaryResult && HasUnsavedChanges)
+        {
+            _ = HandleTemporaryDatasetSwitchAsync(value.Id);
+        }
+    }
 
     // ── 生成座位 ──
 
@@ -929,6 +995,8 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
             {
                 // 1. 加载学生
                 var students = await _facade.LoadStudentDatasetAsync(SelectedDataset!.Id, ct);
+                if ((students == null || students.Count == 0) && _temporaryDatasetId == SelectedDataset!.Id)
+                    students = _workspace?.Students.ToList();   // 临时名单不在磁盘上，用导入的工作区学生
                 if (students == null || students.Count == 0)
                 {
                     datasetEmpty = true;
@@ -1749,12 +1817,352 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
             _historyEntries[i].IsCurrent = i == _currentHistoryIndex;
     }
 
+    // ── 导入结果（从工作台导出的 xlsx 恢复工作区） ──
+
+    private static readonly TimeSpan ImportTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>临时会场 ID（不在磁盘上，仅本次会话可见）。</summary>
+    private string? _temporaryVenueId;
+
+    /// <summary>临时名单 ID（不在磁盘上，仅本次会话可见）。</summary>
+    private string? _temporaryDatasetId;
+
+    /// <summary>当前工作区是否来自"临时修改"（仅内存、未落盘）；由提交模式显式记录，不由列表项推导。</summary>
+    private bool _importedTemporary;
+
+    /// <summary>当前工作区是否来自"临时修改"（仅内存、未落盘）。</summary>
+    public bool IsTemporaryResult => _importedTemporary;
+
+    [RelayCommand]
+    private async Task ImportResultAsync()
+    {
+        if (IsGenerating) return;
+
+        // 先提示"只认 SeatFlow 导出的产物"，用户确认后再开文件选择框
+        if (!await Dialog.ShowConfirmAsync(Resources.Seating_ImportTitle, Resources.Seating_ImportPrompt))
+            return;
+
+        if (!await ConfirmImportPreconditionsAsync()) return;
+
+        var picked = await _fileService.OpenFileBytesAsync(Resources.Seating_ImportTitle,
+            [new FilePickerFileType(Resources.Data_ExcelFile) { Patterns = ["*.xlsx"] }]);
+        if (picked is null) return;
+
+        await SafeExecuteAsync(async ct => await ImportResultCoreAsync(picked.Content, picked.FileName, ct),
+            ImportTimeout, Resources.Seating_ImportTitle);
+    }
+
+    /// <summary>
+    /// 导入前置检查（按钮与拖放共用）：生成中直接拒绝；有未保存改动先三键确认。
+    /// </summary>
+    private async Task<bool> ConfirmImportPreconditionsAsync()
+    {
+        if (IsGenerating) return false;
+
+        if (!HasUnsavedChanges) return true;
+
+        var choice = await Dialog.ShowMultiOptionAsync(Resources.Seating_ImportUnsavedTitle,
+            Resources.Seating_ImportUnsavedMsg,
+            Resources.Seating_Save,
+            Resources.Seating_Discard,
+            Resources.Common_Cancel);
+        if (choice is null or 2) return false;
+        if (choice == 0)
+        {
+            await SaveToSnapshotAsync();
+        }
+        else
+        {
+            // 丢弃：立刻清空当前工作区，后续即使取消导入也不会留下旧结果
+            ResetWorkbench();
+        }
+        return true;
+    }
+
+    /// <summary>解析 → 三选弹窗 → 提交 → 落地到页面（按钮与拖放共用）。</summary>
+    private async Task<bool> ImportResultCoreAsync(byte[] content, string fileName, CancellationToken ct)
+    {
+        var commit = await SeatingResultImportHelper.ImportAsync(content, fileName, _facade, Dialog, _logger, ct);
+        if (commit is null) return false;
+
+        await ApplyImportedWorkspaceAsync(commit);
+        await ShowImportIssuesAsync(commit);
+        return true;
+    }
+
+    /// <summary>把门面提交后的工作区同步到页面状态（选中项、历史、画布）。</summary>
+    private async Task ApplyImportedWorkspaceAsync(SeatingResultCommit commit)
+    {
+        _workspace = await _facade.GetCurrentWorkspaceAsync();
+        _currentLayout = await _facade.GetCurrentLayoutAsync();
+        _currentPlan = _workspace?.BuildSeatingPlan();
+
+        await RefreshVenueSummariesAsync(CancellationToken.None);
+        await RefreshDatasetItemsAsync(CancellationToken.None);
+
+        InjectImportedVenueItem(commit);
+        InjectImportedDatasetItem(commit);
+
+        _isRestoringWorkspace = true;
+        try
+        {
+            SelectedVenue = VenueItems.FirstOrDefault(v => v.Id == commit.VenueId) ?? SelectedVenue;
+            SelectedDataset = DatasetItems.FirstOrDefault(d => d.Id == commit.DatasetId) ?? SelectedDataset;
+        }
+        finally
+        {
+            _isRestoringWorkspace = false;
+        }
+
+        _importedTemporary = commit.IsTemporary;
+        HasGenerated = _currentPlan is { Assignments.Count: > 0 };
+        UpdateStats();
+        await UpdateRightPanelAsync();
+
+        InitHistory(Resources.Seating_ImportResult);
+        // 临时修改：视为"未保存"，用户点保存才会落盘；导入数据：已写快照，视为已保存
+        _lastSavedIndex = commit.IsTemporary ? -1 : _currentHistoryIndex;
+        UpdateHistoryState();
+
+        StatusMessage = string.Format(Resources.Seating_ImportSuccessFmt, _currentPlan?.Assignments.Count ?? 0);
+        Dispatcher.UIThread.Post(RefreshPreview);
+    }
+
+    /// <summary>会场未落盘（临时修改或本机缺失）时，往会场列表注入临时项，供下拉框显示与选中。</summary>
+    private void InjectImportedVenueItem(SeatingResultCommit commit)
+    {
+        if (VenueItems.Any(v => v.Id == commit.VenueId)) return;
+
+        VenueItems.Insert(0, new VenueItem(
+            commit.VenueId,
+            commit.VenueName + Resources.Seating_ImportTemporarySuffix,
+            _currentLayout?.LayoutType ?? LayoutType.Grid,
+            _currentLayout?.Seats.Count ?? 0));
+        _temporaryVenueId = commit.VenueId;
+    }
+
+    /// <summary>名单未落盘时注入临时项，后续生成使用其学生（学生来自工作区而非仓储）。</summary>
+    private void InjectImportedDatasetItem(SeatingResultCommit commit)
+    {
+        if (DatasetItems.Any(d => d.Id == commit.DatasetId)) return;
+
+        DatasetItems.Insert(0, new StudentDatasetInfo
+        {
+            Id = commit.DatasetId,
+            Name = commit.DatasetName + Resources.Seating_ImportTemporarySuffix,
+            StudentCount = _workspace?.Students.Count ?? 0,
+            CreatedAt = DateTime.Now
+        });
+        _temporaryDatasetId = commit.DatasetId;
+    }
+
+    /// <summary>导入结果的问题汇总（未知姓名 / 重名 / 一人两座 / 会场冲突 / 名单副本）。</summary>
+    private async Task ShowImportIssuesAsync(SeatingResultCommit commit)
+    {
+        if (commit.Issues.Count == 0) return;
+
+        var lines = new List<string>();
+        foreach (var issue in commit.Issues)
+        {
+            var seat = string.IsNullOrEmpty(issue.SeatId) ? string.Empty : SeatLabelOf(issue.SeatId);
+            lines.Add(issue.Kind switch
+            {
+                SeatingResultIssueKind.UnknownText =>
+                    string.Format(Resources.Seating_ImportIssueUnknownFmt, seat, issue.Text),
+                SeatingResultIssueKind.AmbiguousName =>
+                    string.Format(Resources.Seating_ImportIssueAmbiguousFmt, seat, string.Join("/", issue.StudentNames)),
+                SeatingResultIssueKind.DuplicateSeat =>
+                    string.Format(Resources.Seating_ImportIssueDuplicateFmt, seat, string.Join("/", issue.StudentNames)),
+                SeatingResultIssueKind.VenueConflict =>
+                    string.Format(Resources.Seating_ImportVenueConflictFmt, issue.Text),
+                SeatingResultIssueKind.RosterCopied =>
+                    string.Format(Resources.Seating_ImportRosterCopiedFmt, issue.Text),
+                SeatingResultIssueKind.TextDiffersFromExport => Resources.Seating_ImportTextDiffers,
+                _ => issue.Text
+            });
+        }
+
+        var message = string.Join("\n", lines.Distinct().Take(20));
+        await Dialog.ShowWarningAsync(Resources.Seating_ImportWarningsTitle, message);
+    }
+
+    private string SeatLabelOf(string seatId)
+    {
+        var seat = _currentLayout?.Seats.FirstOrDefault(s => s.Id == seatId);
+        if (seat == null) return seatId;
+        return BuildSeatLabel(seat, _currentLayout!.Seats.IndexOf(seat) + 1);
+    }
+
+    /// <summary>临时态下切换会场：三键拦截（保存并存为快照后切换 / 放弃并切换 / 取消）。</summary>
+    private async Task HandleTemporaryVenueSwitchAsync(string venueId)
+    {
+        if (!await ConfirmTemporarySwitchAsync())
+        {
+            RestoreTemporarySelection(RestoreTarget.Venue);
+            return;
+        }
+
+        _workspace = null;
+        _currentPlan = null;
+        HasGenerated = false;
+
+        var layout = await _facade.LoadVenueAsync(venueId);
+        if (SelectedVenue?.Id != venueId) return;
+        _currentLayout = layout;
+        if (_currentLayout != null)
+        {
+            ObstacleProcessor.ApplyObstacles(_currentLayout);
+            StatusMessage = string.Format(Resources.Seating_VenueLoadedFmt, _currentLayout.Name, _currentLayout.Seats.Count);
+        }
+        RefreshPreview();
+    }
+
+    /// <summary>临时态下切换名单：同样三键拦截（名单在点"生成"时才真正加载）。</summary>
+    private async Task HandleTemporaryDatasetSwitchAsync(string datasetId)
+    {
+        if (!await ConfirmTemporarySwitchAsync())
+            RestoreTemporarySelection(RestoreTarget.Dataset);
+    }
+
+    private enum RestoreTarget { Venue, Dataset }
+
+    private async Task<bool> ConfirmTemporarySwitchAsync()
+    {
+        var choice = await Dialog.ShowMultiOptionAsync(Resources.Seating_ImportUnsavedTitle,
+            Resources.Seating_ImportUnsavedMsg,
+            Resources.Seating_Save,
+            Resources.Seating_Discard,
+            Resources.Common_Cancel);
+        if (choice is null or 2) return false;
+
+        if (choice == 0)
+        {
+            await SaveToSnapshotAsync();
+            return !IsTemporaryResult;
+        }
+
+        ClearTemporaryResult();
+        return true;
+    }
+
+    private void RestoreTemporarySelection(RestoreTarget target)
+    {
+        _isRestoringWorkspace = true;
+        try
+        {
+            if (target == RestoreTarget.Venue && _temporaryVenueId != null)
+                SelectedVenue = VenueItems.FirstOrDefault(v => v.Id == _temporaryVenueId);
+            else if (target == RestoreTarget.Dataset && _temporaryDatasetId != null)
+                SelectedDataset = DatasetItems.FirstOrDefault(d => d.Id == _temporaryDatasetId);
+        }
+        finally
+        {
+            _isRestoringWorkspace = false;
+        }
+    }
+
+    /// <summary>丢弃临时结果（保留 facade 与页面两侧同步）。</summary>
+    private void ClearTemporaryResult() => ResetWorkbench();
+
+    /// <summary>
+    /// 把工作台恢复到"刚打开"的初始状态：清空工作区、历史、画布与右栏，
+    /// 同时清掉门面里的工作区，避免切换页面回来后旧排座又被恢复出来。
+    /// </summary>
+    private void ResetWorkbench()
+    {
+        // 临时会场/名单不在磁盘上：丢弃后必须把它们从选择器里摘掉，
+        // 否则后续"生成"会按临时 ID 走仓储回退，把刚丢弃的布局又请回来。
+        var temporaryVenueId = _temporaryVenueId;
+        var temporaryDatasetId = _temporaryDatasetId;
+
+        _workspace = null;
+        _currentPlan = null;
+        _swapSourceSeat = null;
+        _temporaryVenueId = null;
+        _temporaryDatasetId = null;
+        _importedTemporary = false;
+
+        _isRestoringWorkspace = true;
+        try
+        {
+            if (temporaryVenueId != null)
+            {
+                var venue = VenueItems.FirstOrDefault(v => v.Id == temporaryVenueId);
+                if (venue != null) VenueItems.Remove(venue);
+                if (SelectedVenue?.Id == temporaryVenueId)
+                {
+                    SelectedVenue = null;
+                    _currentLayout = null;
+                }
+            }
+
+            if (temporaryDatasetId != null)
+            {
+                var dataset = DatasetItems.FirstOrDefault(d => d.Id == temporaryDatasetId);
+                if (dataset != null) DatasetItems.Remove(dataset);
+                if (SelectedDataset?.Id == temporaryDatasetId) SelectedDataset = null;
+            }
+        }
+        finally
+        {
+            _isRestoringWorkspace = false;
+        }
+
+        _historyEntries.Clear();
+        _currentHistoryIndex = -1;
+        _lastSavedIndex = -1;
+
+        SeatItems = [];
+        OverlayItems = [];
+        CanvasSnapshot = null;
+        SelectedUnassignedStudent = null;
+        UnassignedStudents = [];
+        MessageGroups = [];
+        OnPropertyChanged(nameof(HasMessages));
+        HasGenerated = false;
+
+        UpdateHistoryState();
+        UpdateStats();
+        Dispatcher.UIThread.Post(RefreshPreview);
+
+        _facade.ClearWorkspace();
+    }
+
     // ── 保存到快照 ──
 
     [RelayCommand]
     private async Task SaveToSnapshotAsync()
     {
-        if (!HasUnsavedChanges) return;
+        if (!HasUnsavedChanges && !IsTemporaryResult) return;
+
+        // 临时修改：先把会场/名单补齐落盘，再写快照（否则快照不自包含）
+        if (IsTemporaryResult)
+        {
+            // 会场冲突要在写快照之前定夺：否则快照的 LayoutId 会落在一个没被写入的会场 ID 上
+            var saveVenueAsNew = false;
+            var preview = await _facade.PreviewImportedSaveAsync();
+            if (preview is { VenueWrite: SeatingVenueWrite.Conflict })
+            {
+                var choice = await Dialog.ShowMultiOptionAsync(Resources.Seating_ImportTitle,
+                    Resources.Seating_ImportVenueConflictSaveMsg,
+                    Resources.Seating_ImportSaveAsNewVenue,
+                    Resources.Common_Cancel);
+                if (choice != 0) return;
+                saveVenueAsNew = true;
+            }
+
+            await SafeExecuteAsync(async () =>
+            {
+                var description = string.Format(Resources.Seating_ImportSnapshotDescFmt, DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+                var commit = await _facade.SaveImportedResultAsync(
+                    default, description, saveVenueAsNew, Resources.Seating_ImportVenueCopySuffix);
+                if (commit == null) return;
+
+                await SyncAfterImportedSaveAsync(commit);
+                StatusMessage = Resources.Seating_SnapshotSaved;
+            }, Resources.Seating_ImportSaveFailed);
+            return;
+        }
 
         await SafeExecuteAsync(async () =>
         {
@@ -1767,6 +2175,36 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
             }
         }, Resources.Seating_SnapshotFailed);
     }
+
+    /// <summary>临时结果保存后：清临时标记、刷新列表并把选中项指向实际落盘对象。</summary>
+    private async Task SyncAfterImportedSaveAsync(SeatingResultCommit commit)
+    {
+        _temporaryVenueId = null;
+        _temporaryDatasetId = null;
+        _importedTemporary = false;
+
+        _workspace = await _facade.GetCurrentWorkspaceAsync();
+        _currentLayout = await _facade.GetCurrentLayoutAsync();
+        _currentPlan = _workspace?.BuildSeatingPlan();
+
+        await RefreshVenueSummariesAsync(CancellationToken.None);
+        await RefreshDatasetItemsAsync(CancellationToken.None);
+
+        _isRestoringWorkspace = true;
+        try
+        {
+            SelectedVenue = VenueItems.FirstOrDefault(v => v.Id == commit.VenueId) ?? SelectedVenue;
+            SelectedDataset = DatasetItems.FirstOrDefault(d => d.Id == commit.DatasetId) ?? SelectedDataset;
+        }
+        finally
+        {
+            _isRestoringWorkspace = false;
+        }
+
+        _lastSavedIndex = _currentHistoryIndex;
+        UpdateHistoryState();
+    }
+
 
     // ── 页面离开拦截 ──
 
@@ -1781,14 +2219,15 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
 
         var result = await Dialog.ShowMultiOptionAsync(Resources.Seating_UnsavedChanges,
             Resources.Seating_UnsavedChangesMsg,
-            Resources.Seating_SaveAndLeave, Resources.Seating_DiscardAndLeave, "取消");
+            Resources.Seating_Save, Resources.Seating_Discard, Resources.Common_Cancel);
 
         switch (result)
         {
             case 0: // 保存
                 await SaveToSnapshotAsync();
                 break;
-            case 1: // 不保存
+            case 1: // 丢弃
+                ResetWorkbench();
                 break;
             default: // 取消
                 return false;
@@ -1873,6 +2312,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
                 LabelSeparator = labelSeparator,
                 InfoSeparator = Resources.Seating_ExportInfoSeparator,
                 DoorSeparator = Resources.Seating_ExportDoorSeparator,
+                RecoveryComment = Resources.Seating_ImportCommentHint,
             }
         };
     }

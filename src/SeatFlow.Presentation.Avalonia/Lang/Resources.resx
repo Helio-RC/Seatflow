@@ -1056,8 +1056,8 @@
   <data name="Seating_ContinuousProgressFmt" xml:space="preserve">
     <value>连续生成中：第 {0} 次（松开停止）</value>
   </data>
-  <data name="Seating_DiscardAndLeave" xml:space="preserve">
-    <value>不保存直接离开</value>
+  <data name="Seating_Discard" xml:space="preserve">
+    <value>丢弃</value>
   </data>
   <data name="Seating_EmptySeatFmt" xml:space="preserve">
     <value>空座位 - {0}</value>
@@ -1100,6 +1100,102 @@
   </data>
   <data name="Seating_GenerateHoldTip" xml:space="preserve">
     <value>长按可连续生成，松开停止</value>
+  </data>
+  <data name="Seating_ImportCommentHint" xml:space="preserve">
+    <value>推荐在 SeatFlow 中微调完成后重新导出；若要在表格内调整座位，请剪切单元格而不是删除重打文字——直接改文字可能导致该座位表无法被重新导入。</value>
+  </data>
+  <data name="Seating_ImportCorrupted" xml:space="preserve">
+    <value>文件已损坏，请重新导出后再导入。</value>
+  </data>
+  <data name="Seating_ImportIssueAmbiguousFmt" xml:space="preserve">
+    <value>座位 {0}：名单内有重名「{1}」，无法分辨，已留空。</value>
+  </data>
+  <data name="Seating_ImportIssueDuplicateFmt" xml:space="preserve">
+    <value>座位 {0}：{1} 已在其他座位入座，此处留空。</value>
+  </data>
+  <data name="Seating_ImportIssueUnknownFmt" xml:space="preserve">
+    <value>座位 {0}：表格中的「{1}」不在名单内，已留空。</value>
+  </data>
+  <data name="Seating_ImportNotRosterHint" xml:space="preserve">
+    <value>这是工作台导出的座位结果文件，不是名单导入。</value>
+  </data>
+  <data name="Seating_ImportNotSeatFlow" xml:space="preserve">
+    <value>这不是 SeatFlow 导出的座位表文件，或导出时的 SeatFlow 版本过低，请使用最新版导出后重试。</value>
+  </data>
+  <data name="Seating_ImportOptionCommit" xml:space="preserve">
+    <value>导入数据</value>
+  </data>
+  <data name="Seating_ImportOptionTemporary" xml:space="preserve">
+    <value>临时修改</value>
+  </data>
+  <data name="Seating_ImportPrompt" xml:space="preserve">
+    <value>仅支持导入由 SeatFlow 导出的 Xlsx 座位表文件</value>
+  </data>
+  <data name="Seating_ImportResult" xml:space="preserve">
+    <value>导入结果</value>
+  </data>
+  <data name="Seating_ImportResultTip" xml:space="preserve">
+    <value>从 SeatFlow 导出的 Xlsx 座位表导入座位安排，以便进一步修改</value>
+  </data>
+  <data name="Seating_ImportRosterCopiedFmt" xml:space="preserve">
+    <value>本机名单内容不同，已另存为「{0}」。</value>
+  </data>
+  <data name="Seating_ImportRosterCopySuffix" xml:space="preserve">
+    <value> (导入)</value>
+  </data>
+  <data name="Seating_ImportSaveAsNewVenue" xml:space="preserve">
+    <value>另存为新会场</value>
+  </data>
+  <data name="Seating_ImportSaveFailed" xml:space="preserve">
+    <value>导入结果保存失败</value>
+  </data>
+  <data name="Seating_ImportSnapshotDescFmt" xml:space="preserve">
+    <value>从 xlsx 导入 {0}</value>
+  </data>
+  <data name="Seating_ImportStructureChanged" xml:space="preserve">
+    <value>表格结构已被修改（行、列或工作表名变动），请重新导出后再导入。</value>
+  </data>
+  <data name="Seating_ImportSuccessFmt" xml:space="preserve">
+    <value>已恢复 {0} 个座位。</value>
+  </data>
+  <data name="Seating_ImportSummaryFmt" xml:space="preserve">
+    <value>会场：{0}　名单：{1}　座位：{2}　导出时间：{3}</value>
+  </data>
+  <data name="Seating_ImportTemporaryHint" xml:space="preserve">
+    <value>「临时修改」只在本次工作区中还原；「导入数据」会按需恢复会场、名单数据</value>
+  </data>
+  <data name="Seating_ImportTemporarySuffix" xml:space="preserve">
+    <value>（临时）</value>
+  </data>
+  <data name="Seating_ImportTextDiffers" xml:space="preserve">
+    <value>表格内容与导出时不同，已按表格修改后的内容导入</value>
+  </data>
+  <data name="Seating_ImportTitle" xml:space="preserve">
+    <value>重新导入座位结果</value>
+  </data>
+  <data name="Seating_ImportUnsavedMsg" xml:space="preserve">
+    <value>当前工作区有未保存的修改，继续操作会覆盖当前结果</value>
+  </data>
+  <data name="Seating_ImportUnsavedTitle" xml:space="preserve">
+    <value>当前排座有未保存的改动</value>
+  </data>
+  <data name="Seating_ImportUnsupportedLayout" xml:space="preserve">
+    <value>自由布局的座位表暂不支持导入恢复，请使用网格或环形会场。</value>
+  </data>
+  <data name="Seating_ImportUnsupportedVersion" xml:space="preserve">
+    <value>该文件由更高版本的 SeatFlow 导出，请先升级后再导入。</value>
+  </data>
+  <data name="Seating_ImportVenueConflictFmt" xml:space="preserve">
+    <value>本机已有同一会场「{0}」但内容不同，未覆盖。</value>
+  </data>
+  <data name="Seating_ImportVenueConflictSaveMsg" xml:space="preserve">
+    <value>本机已有同一会场但内容不同，无法覆盖。是否另存为新会场？</value>
+  </data>
+  <data name="Seating_ImportVenueCopySuffix" xml:space="preserve">
+    <value> (导入)</value>
+  </data>
+  <data name="Seating_ImportWarningsTitle" xml:space="preserve">
+    <value>导入完成，但有以下警告</value>
   </data>
   <data name="Seating_InspectorShort" xml:space="preserve">
     <value>面板</value>
@@ -1213,9 +1309,6 @@
   </data>
   <data name="Seating_Save" xml:space="preserve">
     <value>保存</value>
-  </data>
-  <data name="Seating_SaveAndLeave" xml:space="preserve">
-    <value>保存并离开</value>
   </data>
   <data name="Seating_SaveSnapshot" xml:space="preserve">
     <value>保存到快照</value>
