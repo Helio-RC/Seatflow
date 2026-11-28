@@ -33,19 +33,35 @@ public class FileSystemDataStore(
         }
     }
 
-    public async Task WriteTextAsync(string relativePath, string content, CancellationToken ct = default)
+    public Task WriteTextAsync(string relativePath, string content, CancellationToken ct = default)
+        => WriteAtomicAsync(relativePath, temp => File.WriteAllTextAsync(temp, content, ct), ct);
+
+    public Task WriteBytesAsync(string relativePath, ReadOnlyMemory<byte> content, CancellationToken ct = default)
+        => WriteAtomicAsync(relativePath, temp => File.WriteAllBytesAsync(temp, content.ToArray(), ct), ct);
+
+    /// <summary>
+    /// 原子写入：先写同目录临时文件，成功后 <see cref="File.Move(string,string,bool)"/> 覆盖目标。
+    /// 磁盘满/中途失败时目标文件保持原样，不会留下半截 JSON（否则后续读取会永久失败）。
+    /// </summary>
+    private async Task WriteAtomicAsync(string relativePath, Func<string, Task> writeTemp, CancellationToken ct)
     {
         var path = ToAbsolutePath(relativePath);
         PrepareParent(path);
-        await File.WriteAllTextAsync(path, content, ct);
+
+        var temp = path + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            await writeTemp(temp);
+            ct.ThrowIfCancellationRequested();
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { /* 清理失败不影响原始异常 */ }
+            throw;
+        }
     }
 
-    public async Task WriteBytesAsync(string relativePath, ReadOnlyMemory<byte> content, CancellationToken ct = default)
-    {
-        var path = ToAbsolutePath(relativePath);
-        PrepareParent(path);
-        await File.WriteAllBytesAsync(path, content.ToArray(), ct);
-    }
 
     public async Task<byte[]?> ReadBytesAsync(string relativePath, CancellationToken ct = default)
     {
