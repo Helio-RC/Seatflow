@@ -99,7 +99,8 @@
 | 对话框/浮层出现 | ✅ | 120ms（`Modal`） | 层级语义 |
 | OOBE 交接卡 | ✅ | 120–180ms | 遮罩/描边 + 非模态卡片 |
 | 工具栏折叠/卡片弹跳等装饰动画 | ❌ | — | 已删除 |
-| reduced motion | 必须 | — | 检测平台设置后全部禁用 |
+| 空态提示轮换 | ✅（仅不透明度） | 120ms（`Quick`，DoubleTransition） | 切换文案时淡出/淡入，避免硬切；指针停留暂停轮换，超长文案单行省略 |
+| reduced motion | ⚠️ 未实现 | — | Avalonia 12.1.6 的 `IPlatformSettings` 未暴露「减少动效」偏好（只有 `GetColorValues`/`HotkeyConfiguration`/`GetPlatformThemeVariant`），暂无平台 API 可检测；待补齐前，`MotionTokens` 内的过渡为全局常开 |
 
 ---
 

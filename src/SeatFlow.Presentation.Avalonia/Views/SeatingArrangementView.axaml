@@ -9,6 +9,7 @@
   xmlns:ficEnum="clr-namespace:FluentIcons.Common;assembly=FluentIcons.Common"
   xmlns:lang="using:SeatFlow.Presentation.Avalonia.Lang"
   xmlns:services="using:SeatFlow.Presentation.Avalonia.Services"
+  xmlns:tokens="using:SeatFlow.Presentation.Avalonia.Tokens"
   xmlns:vm="using:SeatFlow.Presentation.Avalonia.ViewModels"
   x:DataType="vm:SeatingArrangementViewModel">
 
@@ -632,13 +633,43 @@
                   </Button>
                 </WrapPanel>
 
-                <!--  长按连续生成提示（欢迎卡空态）  -->
-                <TextBlock
+                <!--  空态底部提示：内容由 Data/tips.json 定义，8 秒轮换一条，淡入淡出 120ms；
+                      指针停留暂停计时。图标叠加在左侧固定槽位（缺图标时槽位仍占位，避免文本横移）；
+                      用 Panel 而非水平 StackPanel，是为了让 TextBlock 拿到有限宽度约束，
+                      否则 TextTrimming 不生效、窄屏（手机档）会硬裁掉整行尾部。  -->
+                <Panel
+                  MaxWidth="500"
                   HorizontalAlignment="Center"
-                  Classes="sf-xs sf-faint"
-                  Text="{x:Static lang:Resources.Seating_GenerateHoldInlineTip}"
-                  TextAlignment="Center"
-                  TextWrapping="Wrap" />
+                  Background="Transparent"
+                  Opacity="{Binding TipOpacity}"
+                  PointerExited="Tip_PointerExited"
+                  PointerEntered="Tip_PointerEntered">
+                  <Panel.Transitions>
+                    <Transitions>
+                      <DoubleTransition Property="Opacity" Duration="{x:Static tokens:MotionTokens.Quick}" />
+                    </Transitions>
+                  </Panel.Transitions>
+                  <Panel
+                    Width="18"
+                    Height="18"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center">
+                    <fic:FluentIcon
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      FontSize="12"
+                      Foreground="{DynamicResource SfTextFaintBrush}"
+                      Icon="{Binding CurrentTipIcon}"
+                      IsVisible="{Binding CurrentTipHasIcon}" />
+                  </Panel>
+                  <TextBlock
+                    Margin="24,0,0,0"
+                    VerticalAlignment="Center"
+                    Classes="sf-xs sf-faint"
+                    Text="{Binding CurrentTipText}"
+                    TextAlignment="Center"
+                    TextTrimming="CharacterEllipsis" />
+                </Panel>
               </StackPanel>
             </ScrollViewer>
           </Border>

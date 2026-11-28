@@ -1048,7 +1048,7 @@
     <value>取消交换</value>
   </data>
   <data name="Seating_CanvasHint" xml:space="preserve">
-    <value>左键拖动，滚轮缩放；拖动或点击人员以调换位置</value>
+    <value>左键拖动平移，Ctrl+滚轮缩放；拖动或点击人员以调换位置</value>
   </data>
   <data name="Seating_ContinuousHint" xml:space="preserve">
     <value>连续生成中…（松开停止）</value>

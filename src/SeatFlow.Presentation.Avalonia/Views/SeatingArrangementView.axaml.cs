@@ -54,6 +54,20 @@ public partial class SeatingArrangementView : UserControl
             vm.CloseDrawersCommand.Execute(null);
     }
 
+    /// <summary>指针停留在空态提示上：暂停轮换计时，避免读到一半被换掉。</summary>
+    private void Tip_PointerEntered(object? sender, PointerEventArgs e)
+    {
+        if (DataContext is SeatingArrangementViewModel vm)
+            vm.PauseTipRotation();
+    }
+
+    /// <summary>指针离开空态提示：恢复轮换计时。</summary>
+    private void Tip_PointerExited(object? sender, PointerEventArgs e)
+    {
+        if (DataContext is SeatingArrangementViewModel vm)
+            vm.ResumeTipRotation();
+    }
+
     /// <summary>长按生成按钮（按住达到阈值）：进入连续生成会话。</summary>
     private void GenerateButton_HoldStarted(object? sender, EventArgs e)
     {

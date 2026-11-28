@@ -42,6 +42,20 @@ Usage: `<fic:FluentIcon Icon="{x:Static ficEnum:Icon.{Name}}" FontSize="18"/>`
 | `Delete` | 🗑 Delete | 删除 / Delete |
 | `ArrowSync` | 🔄 Arrow Sync | 刷新 / Refresh |
 
+## Workbench Empty-State Tips (data-driven)
+
+与上面写死在 XAML 的图标不同，工作台空态提示的图标来自 `Data/tips.json` 的 `icon` 字段（枚举名字符串），
+运行时由 `Helpers/TipCatalog` 经 `Enum.TryParse<Icon>` 解析；名字写错时只丢图标并记 warning，不丢整条提示。
+
+| Icon Name | Fluent UI Name | 用途 / Usage |
+|-----------|---------------|-------|
+| `ArrowSync` | 🔄 Arrow Sync | 长按连续生成 / Hold to keep generating |
+| `ArrowSwap` | ⇄ Arrow Swap | 拖动交换座位 / Drag to swap seats |
+| `Delete` | 🗑 Delete | 拖入垃圾桶移除 / Drop onto trash to remove |
+| `ZoomIn` | 🔍 Zoom In | Ctrl+滚轮缩放画布 / Ctrl+scroll to zoom |
+| `Save` | 💾 Save | Ctrl+S 保存 / Ctrl+S saves |
+| `Clock` | 🕐 Clock | 版本与当前时间 / Version and current time |
+
 ---
 
 ## How to Find Icons

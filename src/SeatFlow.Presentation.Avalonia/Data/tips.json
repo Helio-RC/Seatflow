@@ -1,0 +1,53 @@
+{
+  "version": "1.0",
+  "tips": [
+    {
+      "id": "hold-generate",
+      "icon": "ArrowSync",
+      "text": {
+        "zh-CN": "提示：长按「生成座位安排」可连续生成，松开停止",
+        "en-US": "Tip: press and hold \"Generate seating\" to keep generating; release to stop"
+      }
+    },
+    {
+      "id": "drag-swap",
+      "icon": "ArrowSwap",
+      "text": {
+        "zh-CN": "左键拖动座位上的学生，可与其他座位交换位置",
+        "en-US": "Drag a student onto another seat to swap their places"
+      }
+    },
+    {
+      "id": "trash-remove",
+      "icon": "Delete",
+      "text": {
+        "zh-CN": "把学生拖到右下角垃圾桶，即可从座位移除",
+        "en-US": "Drop a student onto the trash bin at the bottom right to remove them"
+      }
+    },
+    {
+      "id": "zoom-canvas",
+      "icon": "ZoomIn",
+      "text": {
+        "zh-CN": "Ctrl+滚轮缩放画布，点击右下角百分比可恢复默认缩放",
+        "en-US": "Ctrl+scroll to zoom the canvas; click the percentage at the bottom right to reset"
+      }
+    },
+    {
+      "id": "save-snapshot",
+      "icon": "Save",
+      "text": {
+        "zh-CN": "按 Ctrl+S 保存当前安排，随时可在「历史快照」回滚",
+        "en-US": "Press Ctrl+S to save the current arrangement; roll back anytime from Snapshots"
+      }
+    },
+    {
+      "id": "version-time",
+      "icon": "Clock",
+      "text": {
+        "zh-CN": "SeatFlow {appVersion} · 现在是 {time}，记得及时保存",
+        "en-US": "SeatFlow {appVersion} · it is {time} — remember to save"
+      }
+    }
+  ]
+}

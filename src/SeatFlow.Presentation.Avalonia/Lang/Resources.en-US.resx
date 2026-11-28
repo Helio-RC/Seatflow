@@ -1048,7 +1048,7 @@ This cannot be undone.</value>
     <value>Cancel swap</value>
   </data>
   <data name="Seating_CanvasHint" xml:space="preserve">
-    <value>Drag to pan, scroll to zoom; Drag a menber to switch his seating.</value>
+    <value>Drag to pan, Ctrl+scroll to zoom; drag or click a student to swap seats</value>
   </data>
   <data name="Seating_ContinuousHint" xml:space="preserve">
     <value>Generating continuously… (release to stop)</value>

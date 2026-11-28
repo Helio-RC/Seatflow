@@ -321,6 +321,9 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         // 切换页面自动收起抽屉
         IsInspectorDrawerOpen = false;
 
+        // 空态底部提示：重读 tips.json（顺带刷新语言）并随机起点开始轮换
+        StartTipRotation();
+
         var token = _enterCts.Token;
         var completion = _enterCompletion;
         try
@@ -343,6 +346,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         _enterCts?.Cancel();
         _generateCts?.Cancel();
         StopContinuousGenerate();
+        StopTipRotation();
         IsInspectorDrawerOpen = false;
         // 为下一次进入准备新的完成信号，保证首次设置交接读到的是「下一次加载」而非旧任务
         _enterCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

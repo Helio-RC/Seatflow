@@ -142,6 +142,9 @@ public virtual Task<bool> CanLeaveAsync()   // NavigationService 离开页面前
 `.resx` 三文件：`Resources.resx`（zh-CN 中性）/ `Resources.en-US.resx` / `Resources.Designer.cs`（手工维护）。
 键名 `{Page}_{Element}` PascalCase，格式串用 `{0}`。XAML 仅属性语法 `{x:Static lang:Resources.Key}`；
 C# 用 `Resources.Key`；内置策略等字典文案走 `LocalizeHelper.Resolve(dict)`（内联 i18n）。
+**非 resx 的内联 i18n 数据文件**：`Data/about.json`（按语言分组的标量）与 `Data/tips.json`
+（单数组 + 每条 `text` 为语言字典，工作台空态提示，经 `Helpers/TipCatalog` 读取，同样走 `LocalizeHelper.Resolve`）。
+工作台那条提示以 `tips.json` 为准，resx 的 `Seating_GenerateHoldInlineTip` 只在数据缺失时兜底，改文案时两处都要看。
 **新增/修改 key 一律用脚本**（自动同步三文件，备份在 `Lang/.backup/`）：
 
 ```bash
