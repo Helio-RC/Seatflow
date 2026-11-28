@@ -4,7 +4,18 @@
 
 ## [Unreleased]
 
+### Added
+- **从工作台导出的 xlsx 恢复工作区**：导出产物新增隐藏工作表 `seatflow`（magic + 分块 `base64(gzip(payload))`），内含会场、名单（含学生 ID）与「格子 → 座位」映射；工作台命令栏新增「导入结果」（保存左侧，手机档收进 `⋯`，并支持把 `.xlsx` 拖入工作台）。点击后先提示「仅支持 SeatFlow 导出的座位结果」，再三选：**临时修改**（仅内存，不写任何文件）/ **导入数据**（补写缺失的会场与名单、写一条快照）/ **取消**
+- 导入以**表格可见文本**为准：在 Excel 里改名/换人后导回同样生效；名单内重名用单元格零宽标记消歧，无法分辨者留空并汇总告警；表格结构被改动（插删行列、改表名）时拒绝导入
+- 会场**永不覆盖**：本机缺失才写入、哈希一致跳过、内容不同只告警；名单内容不同则另存副本（名称后缀 `(导入)`）
+- 第 2 行信息行新增批注：建议在 SeatFlow 内微调后再导出；改座位请剪切单元格而非删除重打
+
 ### Changed
+- **导出产物结构调整**：Excel 布局导出不再单独写 `Metadata` 工作表，元数据并入隐藏恢复表；`Seating` 表结构与打印设置不变
+- **快照会场来源改为当前内存布局**：`CreateSnapshotAsync` 的 `venueFile`/`venueHash` 由 `_currentLayout` 序列化生成（此前读仓储原文），使临时导入态、离开拦截保存、回滚前自动备份三条入口都能写出自包含快照
+- **哈希算法收敛**：会场/名单的内容哈希与序列化口径集中到 `ContentHashHelper`，导出端与落盘端共用同一实现
+
+
 - **依赖升级**：Avalonia 12.1.4 → 12.1.6（含 Desktop / Browser / Themes.Fluent / Fonts.Inter / Headless / Headless.XUnit / Skia）、SkiaSharp 与 `SkiaSharp.NativeAssets.Linux` 4.154.0 → 4.156.1、Microsoft.Extensions 10.0.14 → 11.0.0（含 `System.Security.Cryptography.Xml`）、OpenTelemetry 1.20.1 → 1.21.0、Markdig 1.5.1 → 1.6.0、QuestPDF 2026.9.1 → 2026.9.2、Microsoft.NET.Test.Sdk 18.11.0 → 18.12.0、xunit.v3 4.0.2 → 4.0.3（`Presentation.Tests` 继续锁定 3.2.2）；`vpk` / `Velopack` 1.2.161 已是最新稳定版，`avdt` 2.2.3 与 `run-script` 0.6.0 同为最新
 
 ## [2.3.1] — 2026-11-15

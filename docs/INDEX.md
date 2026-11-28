@@ -48,7 +48,10 @@ README.md                     ← 项目入口，功能概览 + 开发状态
     └── Fluent_Icons.md       ← 已使用的 FluentUI 图标清单
 └── docs/superpowers/
     ├── specs/                ← 设计文档（YYYY-MM-DD-<topic>-design.md，头脑风暴产出，先于实现）
+    │   ├── 2026-11-08-api-base-migration-design.md
+    │   └── 2026-11-28-xlsx-workspace-recovery-design.md ← 从导出的 xlsx 恢复工作区（载荷/三步导入/落盘规则）
     └── plans/                ← 实施计划（YYYY-MM-DD-<topic>.md，spec 之后、编码之前）
+        └── 2026-11-28-xlsx-workspace-recovery.md
 ```
 
 ## 文档职责与联动规则

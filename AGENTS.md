@@ -174,6 +174,17 @@ Windows `%APPDATA%\SeatFlow\` / Linux `~/.local/share/SeatFlow/` / macOS `~/Libr
 结构：`AppSettings.json`、`Logs/`、`Venues/*.venue.json`、`Rosters/*.roster.json`、
 `Assignments/{venueId}/{yyyyMMdd}/*.json`、`StrategyConfig/{strategyId}[/*].config.json`。
 
+**xlsx 恢复载荷**（工作台「导出 → 导入结果」的往返契约，详见
+`docs/superpowers/specs/2026-11-28-xlsx-workspace-recovery-design.md`）：
+- 布局导出把「会场 + 名单（含学生 ID）+ 格子→座位映射 + 导出时分配」写进**隐藏工作表** `seatflow`：
+  `A1` magic `SEATFLOW-RECOVERY-1`、`A2` 载荷 SHA256、`A3..` 为 `base64(gzip(payload))` 分块（单格 ≤ 30000 字符）。
+  布局导出的 `Metadata` 工作表已并入载荷，**不要再单独写**；`Seating` 表结构与打印设置不得改动。
+- 载荷一律取自内存（`_currentLayout` + `_currentWorkspace.Students`），**不读磁盘原文**；哈希走 `ContentHashHelper` 与仓储同口径。
+- 名单内重名用单元格零宽标记（`U+2063`+12 位二进制+`U+2063`）消歧；任何持久化文本写入前必须 `ZeroWidthMarkCodec.Strip`。
+- 导入以**表格可见文本**为准；结构（行列数/表名）变动即拒绝；会场永不覆盖（缺失才写、哈希一致跳过、不同则告警），名单不同写副本。
+- 入口顺序固定：命令 → 确认框（只认 SeatFlow 产物）→ 未保存三键 → 文件选择 → 解析 → 三选（临时修改 / 导入数据 / 取消）；拖放路径跳过确认框。
+- 临时修改态（仅内存）下点「保存」会先补写会场/名单再写快照；快照 `venueFile`/`venueHash` 由 `_currentLayout` 序列化，勿改回读仓储原文。
+
 **文件版本**（`src/SeatFlow.Infrastructure/Migration/file_versions.json`，运行时 `FileVersionInfo.GetCurrentVersion`）：
 
 | 类型 | 版本 | 包装类 |
