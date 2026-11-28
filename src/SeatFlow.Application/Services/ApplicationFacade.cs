@@ -4,6 +4,7 @@ using SeatFlow.Application.Interfaces;
 using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Enums;
 using SeatFlow.Core.Telemetry;
+using System.Reflection;
 using SeatFlow.Core.Exporters;
 using SeatFlow.Core.Interfaces;
 using SeatFlow.Core.Models;
@@ -46,7 +47,8 @@ namespace SeatFlow.Application.Services
         StrategyConfigFileRepository strategyConfigRepo,
         StrategyDatasetConfigRepository datasetConfigRepo,
         ISeatSetsService seatSetsService,
-        ILogger<ApplicationFacade> logger) : IApplicationFacade
+        ILogger<ApplicationFacade> logger,
+        ISeatingResultReader? resultReader = null) : IApplicationFacade
     {
         private readonly IServiceProvider _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
         private readonly ISeatingSnapshotRepository _snapshotRepository = snapshotRepository ?? throw new ArgumentNullException(nameof(snapshotRepository));
@@ -59,6 +61,8 @@ namespace SeatFlow.Application.Services
         private readonly StrategyConfigFileRepository _strategyConfigRepo = strategyConfigRepo ?? throw new ArgumentNullException(nameof(strategyConfigRepo));
         private readonly StrategyDatasetConfigRepository _datasetConfigRepo = datasetConfigRepo ?? throw new ArgumentNullException(nameof(datasetConfigRepo));
         private readonly ISeatSetsService _seatSetsService = seatSetsService ?? throw new ArgumentNullException(nameof(seatSetsService));
+        private readonly ISeatingResultReader? _resultReader = resultReader;
+        private SeatingResultParse? _importedParse;
         private SeatingWorkspace? _currentWorkspace;
         // 注意：以下字段假定单线程访问（桌面 UI 线程）。
         // 并发调用 GenerateSeatingAsync 等操作不受支持。
@@ -193,6 +197,9 @@ namespace SeatFlow.Application.Services
             {
                 // 从已保存的会场加载布局
                 venueLayout = await _venueRepo.LoadAsync(request.LayoutId, cancellationToken);
+                // 临时导入的会场尚未落盘：回退到内存中的同 ID 布局，避免"一按生成就空"
+                if (venueLayout == null && _currentLayout != null && _currentLayout.Id == request.LayoutId)
+                    venueLayout = _currentLayout;
                 _currentLayout = venueLayout;
                 if (venueLayout != null)
                 {
@@ -395,6 +402,8 @@ namespace SeatFlow.Application.Services
                 ISeatingPlanExporter? exporter = _exporters.FirstOrDefault(e => e.Format == options.Format) ?? throw new NotSupportedException($"No exporter registered for format {options.Format}.");
                 if (layout != null)
                 {
+                    if (options.Format == ExportFormat.Excel)
+                        options.Recovery = await BuildRecoveryPayloadAsync(layout, workspace, options, cancellationToken);
                     var assignments = workspace.BuildSeatingPlan().Assignments;
                     var studentNames = workspace.Students.ToDictionary(s => s.Id, s => s.Name);
                     var model = LayoutSeatingExportModel.FromLayout(layout, assignments, studentNames, options.Texts);
@@ -443,6 +452,8 @@ namespace SeatFlow.Application.Services
                 ?? throw new NotSupportedException($"No exporter registered for format {options.Format}.");
             if (layout != null)
             {
+                if (options.Format == ExportFormat.Excel)
+                    options.Recovery = await BuildRecoveryPayloadAsync(layout, workspace, options, cancellationToken);
                 var assignments = workspace.BuildSeatingPlan().Assignments;
                 var studentNames = workspace.Students.ToDictionary(s => s.Id, s => s.Name);
                 var model = LayoutSeatingExportModel.FromLayout(layout, assignments, studentNames, options.Texts);
@@ -452,6 +463,140 @@ namespace SeatFlow.Application.Services
             var plan = workspace.BuildSeatingPlan();
             return await exporter.ExportBytesAsync(plan, options, cancellationToken);
         }
+
+        /// <summary>
+        /// 构建 xlsx 恢复载荷：会场与名单**一律取自内存**（当前布局 + 工作区学生），不读仓储原文。
+        /// 这样"从快照回滚后""临时导入后"导出的产物不会出现"网格来自 A 版布局、载荷是 B 版"的错版。
+        /// </summary>
+        private async Task<SeatingRecoveryPayload> BuildRecoveryPayloadAsync(
+            ClassroomLayoutDefinition layout,
+            SeatingWorkspace workspace,
+            ExportOptions options,
+            CancellationToken ct)
+        {
+            var students = workspace.Students.ToList();
+
+            var venueFile = new VenueFile
+            {
+                Version = SeatFlow.Infrastructure.Migration.FileVersionInfo.GetCurrentVersion("venue"),
+                VenueId = layout.Id,
+                Layout = layout
+            };
+            venueFile.ContentHash = SeatFlow.Infrastructure.Utils.ContentHashHelper.ComputeVenueContentHash(venueFile);
+
+            var datasetName = await ResolveDatasetNameAsync(ct);
+            var rosterFile = new RosterFile
+            {
+                Version = SeatFlow.Infrastructure.Migration.FileVersionInfo.GetCurrentVersion("roster"),
+                Description = datasetName,
+                Students = students
+            };
+            rosterFile.StudentsHash = SeatFlow.Infrastructure.Utils.ContentHashHelper.ComputeRosterStudentsHash(students);
+
+            // 重名判定与导入端同一归一化口径（Trim / 全角空格 / 零宽字符）
+            var duplicateNames = students
+                .GroupBy(s => SeatFlow.Core.Utilities.NameNormalizer.Normalize(s.Name), StringComparer.Ordinal)
+                .Where(g => g.Count() > 1)
+                .Select(g => g.Key)
+                .ToHashSet(StringComparer.Ordinal);
+
+            return new SeatingRecoveryPayload
+            {
+                AppVersion = GetAppVersion(),
+                Perspective = options.Perspective.ToString(),
+                Venue = new RecoveryVenue
+                {
+                    Id = layout.Id,
+                    Name = layout.Name,
+                    ContentHash = venueFile.ContentHash,
+                    File = venueFile
+                },
+                Roster = new RecoveryRoster
+                {
+                    Id = _currentDatasetId ?? string.Empty,
+                    Name = datasetName,
+                    StudentsHash = rosterFile.StudentsHash,
+                    File = rosterFile
+                },
+                Grid = BuildRecoveryGrid(layout, workspace, options.Texts),
+                ExpectedAssignments = workspace.BuildSeatingPlan().Assignments,
+                Marks = students
+                    .Where(s => duplicateNames.Contains(SeatFlow.Core.Utilities.NameNormalizer.Normalize(s.Name)))
+                    .Select(s => s.Id)
+                    .ToList(),
+                Texts = new RecoveryTexts
+                {
+                    Unassigned = options.Texts.Unassigned,
+                    Podium = options.Texts.Podium
+                }
+            };
+        }
+
+        /// <summary>
+        /// 把学生视角的可视网格（讲台/过道/座位/空白）映射成"格子 → 座位 ID"，
+        /// 供导入端按行列还原座位，不依赖文案或重新推算布局。
+        /// </summary>
+        private static RecoveryGrid BuildRecoveryGrid(
+            ClassroomLayoutDefinition layout,
+            SeatingWorkspace workspace,
+            ExportTexts texts)
+        {
+            var studentNames = workspace.Students.ToDictionary(s => s.Id, s => s.Name);
+            var model = LayoutSeatingExportModel.FromLayout(
+                layout, workspace.BuildSeatingPlan().Assignments, studentNames, texts);
+
+            var grid = new RecoveryGrid
+            {
+                LayoutType = model.LayoutType.ToString(),
+                RowCount = model.Rows.Count,
+                ColCount = model.Rows.Count > 0 ? model.Rows.Max(r => r.Cells.Count) : 0,
+                LeftMargin = model.HasLeftMargin,
+                RightMargin = model.HasRightMargin
+            };
+
+            for (var r = 0; r < model.Rows.Count; r++)
+            {
+                var row = model.Rows[r];
+                for (var c = 0; c < row.Cells.Count; c++)
+                {
+                    var cell = row.Cells[c];
+                    string? kind = cell.IsSeat ? RecoveryGridCellKinds.Seat
+                        : cell.IsAisle ? RecoveryGridCellKinds.Aisle
+                        : cell.IsPodium ? RecoveryGridCellKinds.Podium
+                        : null;
+                    if (kind is null) continue;
+
+                    grid.Cells.Add(new RecoveryGridCell
+                    {
+                        R = r + 1,
+                        C = c + 1,
+                        Kind = kind,
+                        SeatId = cell.SeatId
+                    });
+                }
+            }
+
+            return grid;
+        }
+
+        private async Task<string> ResolveDatasetNameAsync(CancellationToken ct)
+        {
+            if (string.IsNullOrEmpty(_currentDatasetId)) return string.Empty;
+            try
+            {
+                var datasets = await _datasetRepo.ListAsync(ct);
+                return datasets?.FirstOrDefault(d => d.Id == _currentDatasetId)?.Name ?? string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private static string GetAppVersion()
+            => typeof(ApplicationFacade).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+               ?? string.Empty;
 
         /// <inheritdoc />
         public async Task<bool> ExecuteCommandAsync(IUndoableCommand command, CancellationToken cancellationToken = default, bool recordInHistory = true)
@@ -495,6 +640,7 @@ namespace SeatFlow.Application.Services
             _currentWorkspace = null;
             _currentLayout = null;
             _currentDatasetId = null;
+            _importedParse = null;
         }
 
         /// <inheritdoc />
@@ -531,6 +677,402 @@ namespace SeatFlow.Application.Services
 
             return workspace;
         }
+
+        // ──────────────────────────── 工作台 xlsx 产物恢复 ────────────────────────────
+
+        /// <inheritdoc />
+        public async Task<SeatingResultParse> ParseSeatingResultAsync(byte[] content, CancellationToken ct = default)
+        {
+            var reader = _resultReader ?? _serviceProvider.GetService<ISeatingResultReader>()
+                ?? throw new InvalidOperationException("未注册 ISeatingResultReader，无法解析恢复载荷");
+
+            // EPPlus 解析是同步且可能较慢：放到线程池，保证 UI 侧的超时/取消能真正生效
+            return await Task.Run(() => reader.Read(content), ct).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc />
+        public async Task<SeatingResultPlan?> PreviewImportedSaveAsync(CancellationToken ct = default)
+            => _importedParse is null ? null : await PrepareSeatingResultAsync(_importedParse, ct).ConfigureAwait(false);
+
+        /// <inheritdoc />
+        public async Task<SeatingResultPlan> PrepareSeatingResultAsync(SeatingResultParse parse, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (parse.Status != SeatingResultStatus.Ok || parse.Payload is null)
+                throw new InvalidOperationException("恢复载荷未成功解析，无法准备导入");
+
+            var payload = parse.Payload;
+            var students = payload.Roster.File.Students;
+
+            var byName = new Dictionary<string, List<Student>>(StringComparer.Ordinal);
+            foreach (var student in students)
+            {
+                var key = NormalizeName(student.Name);
+                if (!byName.TryGetValue(key, out var list))
+                    byName[key] = list = [];
+                list.Add(student);
+            }
+            var byId = students.GroupBy(s => s.Id, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+            var unassignedText = NormalizeName(payload.Texts.Unassigned);
+            var assignments = new Dictionary<string, string>(StringComparer.Ordinal);
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+            var issues = new List<SeatingResultIssue>();
+
+            foreach (var cell in parse.CellTexts)
+            {
+                var text = NormalizeName(cell.Text);
+                if (text.Length == 0 || text == unassignedText) continue;
+
+                string? studentId = null;
+                if (cell.MarkIndex is { } mark && mark >= 0 && mark < payload.Marks.Count)
+                {
+                    var markedId = payload.Marks[mark];
+                    if (byId.ContainsKey(markedId)) studentId = markedId;   // 标记可能指向已不存在的学生
+                }
+
+                if (studentId is null)
+                {
+                    if (!byName.TryGetValue(text, out var candidates) || candidates.Count == 0)
+                    {
+                        issues.Add(new SeatingResultIssue(SeatingResultIssueKind.UnknownText, cell.SeatId, cell.Text, []));
+                        continue;
+                    }
+                    if (candidates.Count > 1)
+                    {
+                        issues.Add(new SeatingResultIssue(SeatingResultIssueKind.AmbiguousName, cell.SeatId, cell.Text,
+                            candidates.Select(c => c.Name).Distinct(StringComparer.Ordinal).ToList()));
+                        continue;
+                    }
+                    studentId = candidates[0].Id;
+                }
+
+                if (!taken.Add(studentId))
+                {
+                    var id = studentId;
+                    issues.Add(new SeatingResultIssue(SeatingResultIssueKind.DuplicateSeat, cell.SeatId, cell.Text,
+                        [byId.TryGetValue(id, out var dup) ? dup.Name : cell.Text]));
+                    continue;
+                }
+
+                assignments[cell.SeatId] = studentId;
+
+                if (payload.ExpectedAssignments.TryGetValue(cell.SeatId, out var expectedId) &&
+                    !string.Equals(expectedId, studentId, StringComparison.Ordinal))
+                {
+                    issues.Add(new SeatingResultIssue(SeatingResultIssueKind.TextDiffersFromExport, cell.SeatId, cell.Text,
+                        [byId.TryGetValue(expectedId, out var expected) ? expected.Name : expectedId]));
+                }
+            }
+
+            // 会场落盘计划：缺失才写、哈希一致跳过、内容不同不覆盖
+            var venueWrite = SeatingVenueWrite.Write;
+            string? existingVenueHash = null;
+            try
+            {
+                existingVenueHash = await _venueRepo.GetContentHashAsync(payload.Venue.Id, ct);
+            }
+            catch (Exception ex)
+            {
+                // 半截/损坏的会场文件不应让后续每次导入都失败：按"本机缺失"处理
+                logger.LogWarning(ex, "读取会场哈希失败，按缺失处理：{VenueId}", payload.Venue.Id);
+            }
+            if (!string.IsNullOrEmpty(existingVenueHash))
+            {
+                venueWrite = string.Equals(existingVenueHash, payload.Venue.ContentHash, StringComparison.OrdinalIgnoreCase)
+                    ? SeatingVenueWrite.Skip
+                    : SeatingVenueWrite.Conflict;
+                if (venueWrite == SeatingVenueWrite.Conflict)
+                    issues.Add(new SeatingResultIssue(SeatingResultIssueKind.VenueConflict, null, payload.Venue.Name, []));
+            }
+
+            // 名单落盘计划：缺失才写、哈希一致跳过、内容不同写副本
+            var rosterWrite = SeatingRosterWrite.Write;
+            if (!string.IsNullOrEmpty(payload.Roster.Id))
+            {
+                var existing = await _datasetRepo.LoadAsync(payload.Roster.Id, ct);
+                if (existing is not null)
+                {
+                    var hash = SeatFlow.Infrastructure.Utils.ContentHashHelper.ComputeRosterStudentsHash(existing);
+                    rosterWrite = string.Equals(hash, payload.Roster.StudentsHash, StringComparison.OrdinalIgnoreCase)
+                        ? SeatingRosterWrite.Skip
+                        : SeatingRosterWrite.Copy;
+                }
+            }
+
+            return new SeatingResultPlan
+            {
+                Assignments = assignments,
+                Issues = issues,
+                VenueWrite = venueWrite,
+                RosterWrite = rosterWrite,
+                SeatCount = parse.CellTexts.Count,
+                ExpectedCount = payload.ExpectedAssignments.Count
+            };
+        }
+
+        /// <inheritdoc />
+        public async Task<SeatingResultCommit> CommitSeatingResultAsync(
+            SeatingResultParse parse,
+            SeatingResultPlan plan,
+            SeatingResultMode mode,
+            CancellationToken ct = default,
+            string? snapshotDescription = null)
+        {
+            if (parse.Status != SeatingResultStatus.Ok || parse.Payload is null)
+                throw new InvalidOperationException("恢复载荷未成功解析，无法提交导入");
+
+            var payload = parse.Payload;
+            var issues = plan.Issues.ToList();
+            var students = payload.Roster.File.Students;
+            var persisted = new ImportPersistence(
+                payload.Venue.Id,
+                payload.Venue.Name,
+                string.IsNullOrEmpty(payload.Roster.Id) ? NewDatasetId() : payload.Roster.Id,
+                payload.Roster.Name,
+                false,
+                false);
+
+            if (mode == SeatingResultMode.Import)
+            {
+                persisted = await PersistImportedFilesAsync(payload, plan, ct);
+                issues.AddRange(persisted.Issues);
+            }
+
+            var venueId = persisted.VenueId;
+            var datasetId = persisted.DatasetId;
+            var datasetName = persisted.DatasetName;
+            var venueWritten = persisted.VenueWritten;
+            var rosterWritten = persisted.RosterWritten;
+
+            // 重建工作区（内存）
+            var layout = payload.Venue.File.Layout;
+            ObstacleProcessor.ApplyObstacles(layout);
+            _currentLayout = layout;
+            _currentWorkspace = new SeatingWorkspace(
+                students,
+                CloneSeatsForWorkspace(layout.Seats),
+                _serviceProvider.GetService<ILogger<SeatingWorkspace>>());
+            _currentWorkspace.ApplySnapshotAssignments(plan.Assignments);
+            _currentDatasetId = datasetId;
+            _importedParse = parse;
+
+            string? snapshotId = null;
+            if (mode == SeatingResultMode.Import)
+            {
+                var extraMetadata = new Dictionary<string, object>
+                {
+                    ["importedFrom"] = new Dictionary<string, object?>
+                    {
+                        ["exportedAt"] = payload.ExportedAt.ToString("O"),
+                        ["payloadSha256"] = parse.PayloadSha256 ?? string.Empty,
+                        ["venueName"] = payload.Venue.Name,
+                        ["datasetName"] = payload.Roster.Name
+                    }
+                };
+                var description = snapshotDescription
+                    ?? $"从 xlsx 导入 {DateTime.Now:yyyy-MM-dd HH:mm}";
+                var snapshot = await SaveSnapshotCoreAsync(description, extraMetadata, ct);
+                snapshotId = snapshot?.Id;
+            }
+
+            logger.LogInformation("工作台恢复完成：模式={Mode}，会场={VenueId}，名单={DatasetId}，分配 {Count} 条",
+                mode, venueId, datasetId, plan.Assignments.Count);
+
+            return new SeatingResultCommit
+            {
+                VenueId = venueId,
+                VenueName = payload.Venue.Name,
+                DatasetId = datasetId,
+                DatasetName = datasetName,
+                VenueWritten = venueWritten,
+                RosterWritten = rosterWritten,
+                SnapshotId = snapshotId,
+                Issues = issues,
+                Mode = mode
+            };
+        }
+
+        /// <inheritdoc />
+        public async Task<SeatingResultCommit?> SaveImportedResultAsync(
+            CancellationToken ct = default,
+            string? snapshotDescription = null,
+            bool saveVenueAsNew = false,
+            string venueCopySuffix = " (导入)")
+        {
+            if (_importedParse?.Payload is null) return null;
+
+            var payload = _importedParse.Payload;
+            var plan = await PrepareSeatingResultAsync(_importedParse, ct);
+
+            // 只补写文件 + 针对"当前工作区"写快照：绝不重放载荷里的分配，
+            // 否则用户在临时态下做的微调会被 xlsx 的内容静默覆盖。
+            var persisted = await PersistImportedFilesAsync(payload, plan, ct, saveVenueAsNew, venueCopySuffix);
+
+            if (persisted.VenueWritten)
+                _currentLayout = payload.Venue.File.Layout;
+            _currentDatasetId = persisted.DatasetId;
+
+            var extraMetadata = new Dictionary<string, object>
+            {
+                ["importedFrom"] = new Dictionary<string, object?>
+                {
+                    ["exportedAt"] = payload.ExportedAt.ToString("O"),
+                    ["payloadSha256"] = _importedParse.PayloadSha256 ?? string.Empty,
+                    ["venueName"] = payload.Venue.Name,
+                    ["datasetName"] = payload.Roster.Name
+                }
+            };
+            var description = snapshotDescription ?? $"从 xlsx 导入 {DateTime.Now:yyyy-MM-dd HH:mm}";
+            var snapshot = await SaveSnapshotCoreAsync(description, extraMetadata, ct);
+
+            return new SeatingResultCommit
+            {
+                VenueId = persisted.VenueId,
+                VenueName = persisted.VenueName,
+                DatasetId = persisted.DatasetId,
+                DatasetName = persisted.DatasetName,
+                VenueWritten = persisted.VenueWritten,
+                RosterWritten = persisted.RosterWritten,
+                SnapshotId = snapshot?.Id,
+                Issues = persisted.Issues,
+                Mode = SeatingResultMode.Import
+            };
+        }
+
+        /// <summary>导入落盘结果（供 Commit 与 SaveImportedResult 共用）。</summary>
+        private sealed record ImportPersistence(
+            string VenueId,
+            string VenueName,
+            string DatasetId,
+            string DatasetName,
+            bool VenueWritten,
+            bool RosterWritten)
+        {
+            public IReadOnlyList<SeatingResultIssue> Issues { get; init; } = [];
+        }
+
+        /// <summary>
+        /// 按计划补写会场/名单：会场缺失才写、哈希一致跳过、内容不同不覆盖（可另存新会场）；
+        /// 名单内容不同写副本。写失败抛出带上下文的异常，绝不写快照。
+        /// </summary>
+        private async Task<ImportPersistence> PersistImportedFilesAsync(
+            SeatingRecoveryPayload payload,
+            SeatingResultPlan plan,
+            CancellationToken ct,
+            bool saveVenueAsNew = false,
+            string venueCopySuffix = " (导入)")
+        {
+            var issues = plan.Issues
+                .Where(i => i.Kind is not (SeatingResultIssueKind.RosterCopied or SeatingResultIssueKind.VenueConflict))
+                .ToList();
+
+            var venueId = payload.Venue.Id;
+            var venueName = payload.Venue.Name;
+            var venueWrite = plan.VenueWrite;
+
+            if (saveVenueAsNew && venueWrite == SeatingVenueWrite.Conflict)
+            {
+                venueId = NewDatasetId();
+                venueName = payload.Venue.Name + venueCopySuffix;
+                var layout = payload.Venue.File.Layout;
+                layout.Id = venueId;
+                layout.Name = venueName;
+                payload.Venue.File.VenueId = venueId;
+                payload.Venue.File.ContentHash = SeatFlow.Infrastructure.Utils.ContentHashHelper
+                    .ComputeVenueContentHash(payload.Venue.File);
+                payload.Venue.Id = venueId;
+                payload.Venue.Name = venueName;
+                payload.Venue.ContentHash = payload.Venue.File.ContentHash;
+                venueWrite = SeatingVenueWrite.Write;
+            }
+
+            var datasetId = string.IsNullOrEmpty(payload.Roster.Id) ? NewDatasetId() : payload.Roster.Id;
+            var datasetName = payload.Roster.Name;
+            var venueWritten = false;
+            var rosterWritten = false;
+
+            if (venueWrite == SeatingVenueWrite.Write)
+            {
+                // 障碍物先应用：它影响座位 IsAvailable，进而影响内容哈希（否则写完立刻"布局变更"）
+                ObstacleProcessor.ApplyObstacles(payload.Venue.File.Layout);
+                try
+                {
+                    await _venueRepo.SaveAsync(venueId, payload.Venue.File.Layout, ct);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException($"写入会场「{venueName}」失败：{ex.Message}", ex);
+                }
+                venueWritten = true;
+
+                // 语义级保真：写完回读哈希，不一致则告警（不改写、不静默）
+                try
+                {
+                    var writtenHash = await _venueRepo.GetContentHashAsync(venueId, ct);
+                    if (!string.IsNullOrEmpty(writtenHash) &&
+                        !string.Equals(writtenHash, payload.Venue.ContentHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        issues.Add(new SeatingResultIssue(SeatingResultIssueKind.VenueConflict, null, venueName, []));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "回读会场哈希失败：{VenueId}", venueId);
+                }
+            }
+            else if (venueWrite == SeatingVenueWrite.Conflict)
+            {
+                issues.Add(new SeatingResultIssue(SeatingResultIssueKind.VenueConflict, null, venueName, []));
+            }
+
+            if (plan.RosterWrite is SeatingRosterWrite.Write or SeatingRosterWrite.Copy)
+            {
+                if (plan.RosterWrite == SeatingRosterWrite.Copy)
+                {
+                    datasetId = NewDatasetId();
+                    datasetName = $"{datasetName} (导入)";
+                    issues.Add(new SeatingResultIssue(SeatingResultIssueKind.RosterCopied, null, datasetName, []));
+                }
+
+                var originalFileName = payload.Roster.File.Metadata.TryGetValue("originalFileName", out var ofn)
+                    ? ofn?.ToString()
+                    : null;
+                try
+                {
+                    await _datasetRepo.SaveAsync(datasetId, datasetName, payload.Roster.File.Students, originalFileName, ct);
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException($"写入名单「{datasetName}」失败：{ex.Message}", ex);
+                }
+                rosterWritten = true;
+            }
+
+            return new ImportPersistence(venueId, venueName, datasetId, datasetName, venueWritten, rosterWritten)
+            {
+                Issues = issues
+            };
+        }
+
+        /// <summary>由当前内存布局构造会场文件（哈希与落盘端同口径）。</summary>
+        private static VenueFile BuildVenueFileFromCurrentLayout(ClassroomLayoutDefinition layout)
+        {
+            var file = new VenueFile
+            {
+                Version = SeatFlow.Infrastructure.Migration.FileVersionInfo.GetCurrentVersion("venue"),
+                VenueId = layout.Id,
+                Layout = layout
+            };
+            file.ContentHash = SeatFlow.Infrastructure.Utils.ContentHashHelper.ComputeVenueContentHash(file);
+            return file;
+        }
+
+        /// <summary>文本归一：与导出端的重名判定共用同一实现。</summary>
+        private static string NormalizeName(string? text) => SeatFlow.Core.Utilities.NameNormalizer.Normalize(text);
+
+        private static string NewDatasetId() => Guid.NewGuid().ToString("N")[..8];
 
         /// <summary>轮转旧快照：超出上限删除最旧的。</summary>
         private async Task RotateSnapshotsAsync(string venueId, CancellationToken ct)
@@ -587,7 +1129,14 @@ namespace SeatFlow.Application.Services
         public bool HasActiveWorkspace => _currentWorkspace != null;
 
         /// <inheritdoc />
-        public async Task<SeatingSnapshot?> CreateSnapshotAsync(string description, CancellationToken cancellationToken = default)
+        public Task<SeatingSnapshot?> CreateSnapshotAsync(string description, CancellationToken cancellationToken = default)
+            => SaveSnapshotCoreAsync(description, extraMetadata: null, cancellationToken);
+
+        /// <summary>按当前工作区写快照；<paramref name="extraMetadata"/> 用于记录导入来源等附加信息。</summary>
+        private async Task<SeatingSnapshot?> SaveSnapshotCoreAsync(
+            string description,
+            Dictionary<string, object>? extraMetadata,
+            CancellationToken cancellationToken = default)
         {
             logger.LogInformation("开始创建快照：描述={Description}", description);
             if (_currentWorkspace == null) return null;
@@ -600,13 +1149,19 @@ namespace SeatFlow.Application.Services
                 string.Concat(_currentWorkspace.Students.Where(s => plan.Assignments.ContainsValue(s.Id)).OrderBy(s => s.Id).Select(s => $"{s.Id}|{s.Name}")));
             var snapshotMeta = new Dictionary<string, object> { ["studentNames"] = studentNames, ["studentHash"] = studentHash };
             var venueId = _currentLayout?.Id;
-            if (!string.IsNullOrEmpty(venueId))
+            if (_currentLayout != null)
             {
-                var vh = await _venueRepo.GetContentHashAsync(venueId, cancellationToken);
-                if (vh != null) snapshotMeta["venueHash"] = vh;
-                var rawVenueJson = await _venueRepo.GetRawVenueFileAsync(venueId, cancellationToken);
-                if (rawVenueJson != null)
-                    snapshotMeta["venueFile"] = System.Text.Json.Nodes.JsonNode.Parse(rawVenueJson)!;
+                // 会场嵌入与哈希一律取自当前内存布局：临时导入态（会场尚未落盘）也能写出自包含快照
+                var venueFile = BuildVenueFileFromCurrentLayout(_currentLayout);
+                snapshotMeta["venueHash"] = venueFile.ContentHash!;
+                snapshotMeta["venueFile"] = System.Text.Json.Nodes.JsonNode.Parse(
+                    JsonSerializer.Serialize(venueFile, SeatFlow.Infrastructure.Utils.ContentHashHelper.VenueSerializerOptions))!;
+            }
+
+            if (extraMetadata != null)
+            {
+                foreach (var (key, value) in extraMetadata)
+                    snapshotMeta[key] = value;
             }
             var snapshot = new SeatingSnapshot
             {

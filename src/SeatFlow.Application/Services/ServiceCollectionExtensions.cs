@@ -8,6 +8,7 @@ using SeatFlow.Core.Services;
 using SeatFlow.Core.Storage;
 using SeatFlow.Core.Strategies;
 using SeatFlow.Infrastructure.Exporters;
+using SeatFlow.Infrastructure.Readers;
 using SeatFlow.Infrastructure.Migration;
 using SeatFlow.Infrastructure.Migration.Migrators;
 using SeatFlow.Infrastructure.Providers;
@@ -200,6 +201,7 @@ namespace SeatFlow.Application.Services
 #endif
             services.AddSingleton<ISeatingPlanExporter, ExcelSeatingExporter>();
             services.AddSingleton<ISeatingPlanExporter, CsvSeatingExporter>();
+            services.AddSingleton<ISeatingResultReader, XlsxSeatingResultReader>();
             services.AddTransient<IStudentWriter, JsonStudentWriter>();
             services.AddTransient<IStudentWriter, CsvStudentWriter>();
 #if !BROWSER

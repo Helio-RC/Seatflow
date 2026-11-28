@@ -169,6 +169,33 @@ namespace SeatFlow.Application.Interfaces
 
         /// <summary>探测 .seatsets 文件中包含哪些数据类别。</summary>
         Task<SeatSetsExportSelection> ProbeSeatSetsCategoriesAsync(string filePath, CancellationToken ct = default);
+
+        // ── 工作台 xlsx 产物恢复（导入结果） ──
+
+        /// <summary>解析 xlsx 恢复载荷（只读文件，不触碰仓储）。</summary>
+        Task<SeatingResultParse> ParseSeatingResultAsync(byte[] content, CancellationToken ct = default);
+
+        /// <summary>按表格可见文本回填座位，并计算会场/名单的落盘计划（不写任何文件）。</summary>
+        Task<SeatingResultPlan> PrepareSeatingResultAsync(SeatingResultParse parse, CancellationToken ct = default);
+
+        /// <summary>提交导入：临时修改只重建内存；导入数据额外补写会场/名单并写一条快照。</summary>
+        /// <param name="snapshotDescription">快照描述（UI 传入本地化文案；null 用默认中文文案）。</param>
+        Task<SeatingResultCommit> CommitSeatingResultAsync(
+            SeatingResultParse parse, SeatingResultPlan plan, SeatingResultMode mode,
+            CancellationToken ct = default, string? snapshotDescription = null);
+
+        /// <summary>临时修改态下预演保存计划（不写文件），供 UI 在保存前决定会场冲突处置；无导入态时返回 null。</summary>
+        Task<SeatingResultPlan?> PreviewImportedSaveAsync(CancellationToken ct = default);
+
+        /// <summary>
+        /// 临时修改后点「保存」：补写会场/名单并针对<strong>当前工作区</strong>写快照；
+        /// 无导入态时返回 null。<paramref name="saveVenueAsNew"/> 为 true 时把冲突会场另存为新会场。
+        /// </summary>
+        Task<SeatingResultCommit?> SaveImportedResultAsync(
+            CancellationToken ct = default,
+            string? snapshotDescription = null,
+            bool saveVenueAsNew = false,
+            string venueCopySuffix = " (导入)");
     }
 
     /// <summary>
