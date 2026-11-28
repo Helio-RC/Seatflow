@@ -68,6 +68,62 @@ public class LayoutSeatingExportModelTests
     }
 
     [Fact]
+    public void FromLayout_Grid_FillsSeatAndStudentIdsOnCells()
+    {
+        var layout = new ClassroomLayoutDefinition
+        {
+            Name = "携带座位标识",
+            LayoutType = LayoutType.Grid,
+            Metadata = new GridLayoutMetadata { Rows = 1, Columns = 2, HasPodium = false }
+        };
+        layout.Seats.Add(new GridSeat { Id = "s1", Row = 1, Column = 1 });
+        layout.Seats.Add(new GridSeat { Id = "s2", Row = 1, Column = 2 });
+
+        var model = LayoutSeatingExportModel.FromLayout(layout,
+            new Dictionary<string, string> { { "s1", "stu-1" } },
+            new Dictionary<string, string> { { "stu-1", "张三" } });
+
+        var seatCells = model.Rows.SelectMany(r => r.Cells).Where(c => c.IsSeat).ToList();
+        seatCells.Select(c => c.SeatId).Should().Equal("s1", "s2");
+        seatCells.Select(c => c.StudentId).Should().Equal("stu-1", null);
+    }
+
+    [Fact]
+    public void FromLayout_Polar_FillsSeatAndStudentIdsOnCells()
+    {
+        var layout = new ClassroomLayoutDefinition
+        {
+            Name = "极坐标标识",
+            LayoutType = LayoutType.Polar,
+            Metadata = new PolarLayoutMetadata { RingSeatCounts = [2], HasPodium = false, RadiusStep = 40 }
+        };
+        layout.Seats.Add(new PolarSeat { Id = "p1", Ring = 1, AngleDegrees = 0 });
+        layout.Seats.Add(new PolarSeat { Id = "p2", Ring = 1, AngleDegrees = 180 });
+
+        var model = LayoutSeatingExportModel.FromLayout(layout,
+            new Dictionary<string, string> { { "p2", "stu-2" } },
+            new Dictionary<string, string> { { "stu-2", "李四" } });
+
+        var seatCells = model.Rows.SelectMany(r => r.Cells).Where(c => c.IsSeat).ToList();
+        seatCells.Select(c => c.SeatId).Should().Equal("p1", "p2");
+        seatCells.Select(c => c.StudentId).Should().Equal(null, "stu-2");
+    }
+
+    [Fact]
+    public void FromLayout_Freeform_FillsSeatAndStudentIdsOnCells()
+    {
+        var layout = new ClassroomLayoutDefinition { Name = "自由点标识", LayoutType = LayoutType.Freeform };
+        layout.Seats.Add(new FreeformSeat { Id = "f1", X = 10, Y = 20 });
+
+        var model = LayoutSeatingExportModel.FromLayout(layout,
+            new Dictionary<string, string> { { "f1", "stu-3" } },
+            new Dictionary<string, string> { { "stu-3", "王五" } });
+
+        model.Rows[0].Cells[0].SeatId.Should().Be("f1");
+        model.Rows[0].Cells[0].StudentId.Should().Be("stu-3");
+    }
+
+    [Fact]
     public void FromLayout_Grid_WithStudentNames_ShouldUseNames()
     {
         var layout = new ClassroomLayoutDefinition

@@ -124,6 +124,8 @@ public class LayoutSeatingExportModel
                     {
                         IsSeat = true,
                         IsUnassigned = isUnassigned,
+                        SeatId = seat.Id,
+                        StudentId = isUnassigned ? null : sid,
                         Text = studentName ?? texts.Unassigned
                     });
                 }
@@ -272,6 +274,8 @@ public class LayoutSeatingExportModel
                 {
                     IsSeat = true,
                     IsUnassigned = isUnassigned,
+                    SeatId = seat.Id,
+                    StudentId = isUnassigned ? null : sid,
                     Text = studentName ?? texts.Unassigned
                 });
             }
@@ -351,7 +355,14 @@ public class LayoutSeatingExportModel
             }
 
             var row = new ExportRow();
-            row.Cells.Add(new ExportCell { IsSeat = true, IsUnassigned = isUnassigned, Text = studentName ?? texts.Unassigned });
+            row.Cells.Add(new ExportCell
+            {
+                IsSeat = true,
+                IsUnassigned = isUnassigned,
+                SeatId = seat.Id,
+                StudentId = isUnassigned ? null : sid,
+                Text = studentName ?? texts.Unassigned
+            });
             model.Rows.Add(row);
         }
 
@@ -397,4 +408,10 @@ public class ExportCell
     public bool IsAisle { get; set; }
     public bool IsPodium { get; set; }
     public bool IsUnassigned { get; set; }
+
+    /// <summary>座位 ID（仅 <see cref="IsSeat"/> 为 true 时有值），供恢复载荷建立"视觉格子 → 座位"映射。</summary>
+    public string? SeatId { get; set; }
+
+    /// <summary>占用该座位的学生 ID（未分配时为 null），供导出侧判断重名与生成基线分配。</summary>
+    public string? StudentId { get; set; }
 }

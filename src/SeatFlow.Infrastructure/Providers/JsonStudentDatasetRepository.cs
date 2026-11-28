@@ -13,12 +13,6 @@ namespace SeatFlow.Infrastructure.Providers;
 
 public class JsonStudentDatasetRepository : IStudentDatasetRepository
 {
-    private static readonly JsonSerializerOptions WriteOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
-
     private static readonly JsonSerializerOptions ReadOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -77,12 +71,10 @@ public class JsonStudentDatasetRepository : IStudentDatasetRepository
 
         // StudentsHash 按 Id 排序计算（顺序无关，与完整性校验一致）；
         // 落盘保留原始导入顺序，供「按名单顺序」排座使用。
-        var hashSource = roster.Students.OrderBy(s => s.Id).ToList();
-        var studentsJson = JsonSerializer.Serialize(hashSource, WriteOptions);
-        roster.StudentsHash = ContentHashHelper.ComputeSha256(studentsJson);
+        roster.StudentsHash = ContentHashHelper.ComputeRosterStudentsHash(roster.Students);
 
         var path = GetFilePath(id);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(roster, WriteOptions);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(roster, ContentHashHelper.RosterSerializerOptions);
         await _store.WriteBytesAsync(path, bytes, ct);
         _logger.LogInformation("学生数据集已保存：{Id}（{Count} 人）→ {Path}", id, students.Count, path);
     }
@@ -152,7 +144,7 @@ public class JsonStudentDatasetRepository : IStudentDatasetRepository
 
         var roster = DeserializeRoster(json) ?? throw new InvalidOperationException($"数据集文件损坏：{path}");
         roster.Description = newName;
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(roster, WriteOptions);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(roster, ContentHashHelper.RosterSerializerOptions);
         await _store.WriteBytesAsync(path, bytes, ct);
         _logger.LogInformation("数据集已重命名：{Id} → {Name}", id, newName);
     }

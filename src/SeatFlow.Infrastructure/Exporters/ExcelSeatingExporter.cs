@@ -1,6 +1,10 @@
+using System.IO.Compression;
+using System.Text;
 using SeatFlow.Core.Exporters;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Workspace;
+using SeatFlow.Infrastructure.Serialization;
+using SeatFlow.Infrastructure.Utils;
 using Microsoft.Extensions.Logging;
 using OfficeOpenXml;
 using OfficeOpenXml.Style;
@@ -177,7 +181,7 @@ public class ExcelSeatingExporter : ISeatingPlanExporter
             {
                 var cell = row.Cells[i];
                 var xc = ws.Cells[r, dataStart + i];
-                xc.Value = cell.Text;
+                xc.Value = ApplyDuplicateMark(cell.Text, cell.StudentId, options.Recovery);
                 StyleDataCell(xc, cell, isFullAisleRow);
 
                 if (cell.IsSeat)
@@ -229,8 +233,59 @@ public class ExcelSeatingExporter : ISeatingPlanExporter
         ApplyColumnWidths(ws, dataCols, dataStart, leftMargin, rightMargin, colIsAisle, colMaxLen);
         ApplyPrintSettings(ws);
 
-        if (options.IncludeMetadata)
+        if (options.Recovery is { } recovery)
+        {
+            ws.Cells[2, 1].AddComment(options.Texts.RecoveryComment, SeatingRecoveryConstants.CommentAuthor);
+            if (options.IncludeMetadata)
+                WriteRecoverySheet(p, recovery);
+        }
+        else if (options.IncludeMetadata)
+        {
             BuildMetadataSheet(p, model, options);
+        }
+    }
+
+    /// <summary>
+    /// 重名学生的名字尾部追加零宽标记（下标指向载荷 <c>Marks</c>），供导入端消歧；
+    /// 非重名格保持原文本，避免污染复制粘贴。
+    /// </summary>
+    private static string ApplyDuplicateMark(string text, string? studentId, SeatingRecoveryPayload? payload)
+    {
+        if (payload is null || studentId is null || payload.Marks.Count == 0) return text;
+        var index = payload.Marks.IndexOf(studentId);
+        return index < 0 ? text : ZeroWidthMarkCodec.Append(text, index);
+    }
+
+    /// <summary>
+    /// 写隐藏恢复表：magic / 载荷 SHA256 / <c>base64(gzip(payload))</c> 分块（单格 ≤ 30000 字符）。
+    /// </summary>
+    private static void WriteRecoverySheet(ExcelPackage p, SeatingRecoveryPayload payload)
+    {
+        var payloadJson = SeatingRecoveryPayloadCodec.Serialize(payload);
+        var sha256 = SeatingRecoveryPayloadCodec.ComputePayloadSha256(payloadJson);
+        var encoded = Convert.ToBase64String(Compress(Encoding.UTF8.GetBytes(payloadJson)));
+
+        var ws = p.Workbook.Worksheets.Add(SeatingRecoveryConstants.SheetName);
+        ws.Cells[1, 1].Value = SeatingRecoveryConstants.Magic;
+        ws.Cells[2, 1].Value = sha256;
+
+        var row = 3;
+        for (var offset = 0; offset < encoded.Length; offset += SeatingRecoveryConstants.ChunkSize)
+        {
+            var length = Math.Min(SeatingRecoveryConstants.ChunkSize, encoded.Length - offset);
+            ws.Cells[row++, 1].Value = encoded.Substring(offset, length);
+        }
+
+        ws.Hidden = eWorkSheetHidden.Hidden;
+        ws.Column(1).Width = 5;
+    }
+
+    private static byte[] Compress(byte[] raw)
+    {
+        using var output = new MemoryStream();
+        using (var gzip = new GZipStream(output, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            gzip.Write(raw, 0, raw.Length);
+        return output.ToArray();
     }
 
     private static void BuildHeader(ExcelWorksheet ws, LayoutSeatingExportModel model, ExportOptions options, int totalCols)

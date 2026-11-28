@@ -31,6 +31,11 @@ namespace SeatFlow.Core.Models
 
         /// <summary>导出文案（随 UI 语言注入）。</summary>
         public ExportTexts Texts { get; set; } = new();
+
+        /// <summary>
+        /// 恢复载荷（仅 Excel 导出消费）。为 null 时不写隐藏恢复表，产物不可被「导入结果」恢复。
+        /// </summary>
+        public SeatingRecoveryPayload? Recovery { get; set; }
     }
 
     /// <summary>

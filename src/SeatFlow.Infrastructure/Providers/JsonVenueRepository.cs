@@ -71,12 +71,10 @@ namespace SeatFlow.Infrastructure.Providers
                 VenueId = venueId,
                 Layout = layout
             };
-            var options = SerializerOptions;
-            // 首次序列化（不含哈希）用于计算内容哈希
+            var options = ContentHashHelper.VenueSerializerOptions;
+            // 内容哈希与序列化口径统一由 ContentHashHelper 提供（导出端复用同一实现）
+            venueFile.ContentHash = ContentHashHelper.ComputeVenueContentHash(venueFile);
             var json = JsonSerializer.Serialize(venueFile, options);
-            venueFile.ContentHash = ContentHashHelper.ComputeSha256(json);
-            // 二次序列化（含哈希）用于保存
-            json = JsonSerializer.Serialize(venueFile, options);
             await _store.WriteTextAsync(filePath, json, cancellationToken);
             _logger.LogInformation("会场已保存：{VenueId} → {Path}", venueId, filePath);
         }
@@ -96,7 +94,7 @@ namespace SeatFlow.Infrastructure.Providers
                 node = _migration.Migrate("venue", node, fileVersion, FileVersionInfo.GetCurrentVersion("venue"));
                 json = node.ToJsonString();
             }
-            var options = SerializerOptions;
+            var options = ContentHashHelper.VenueSerializerOptions;
             var venueFile = JsonSerializer.Deserialize<VenueFile>(json, options);
             _logger.LogInformation("场馆已加载: {VenueId}", venueId);
             return venueFile?.Layout;
@@ -234,15 +232,5 @@ namespace SeatFlow.Infrastructure.Providers
         private static string NormalizeDir(string dir)
             => (dir ?? "").Trim().Trim('/', '\\');
 
-        private static readonly JsonSerializerOptions SerializerOptions = new()
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        };
-
-        static JsonVenueRepository()
-        {
-            SerializerOptions.Converters.Add(new SeatJsonConverter());
-        }
     }
 }

@@ -28,5 +28,10 @@ namespace SeatFlow.Core.Models
 
         /// <summary>同一行多扇门标签之间的分隔符。</summary>
         public string DoorSeparator { get; set; } = "、";
+
+        /// <summary>第二行信息行的批注文案（提醒用户改座位要剪切单元格）。</summary>
+        public string RecoveryComment { get; set; } =
+            "推荐在 SeatFlow 中微调完成后重新导出；若要在表格内调整座位，请剪切单元格而不是删除重打文字"
+            + "——直接改文字可能导致该座位无法被识别。";
     }
 }
