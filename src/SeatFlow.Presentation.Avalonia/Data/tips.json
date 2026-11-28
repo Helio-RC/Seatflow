@@ -22,7 +22,7 @@
       "icon": "Delete",
       "text": {
         "zh-CN": "把学生拖到右下角垃圾桶，即可从座位移除",
-        "en-US": "Drop a student onto the trash bin at the bottom right to remove them"
+        "en-US": "Drop a student onto the bottom-right trash bin to remove"
       }
     },
     {
@@ -30,7 +30,7 @@
       "icon": "ZoomIn",
       "text": {
         "zh-CN": "Ctrl+滚轮缩放画布，点击右下角百分比可恢复默认缩放",
-        "en-US": "Ctrl+scroll to zoom the canvas; click the percentage at the bottom right to reset"
+        "en-US": "Ctrl+scroll to zoom; click the percentage to reset"
       }
     },
     {
@@ -38,7 +38,71 @@
       "icon": "Save",
       "text": {
         "zh-CN": "按 Ctrl+S 保存当前安排，随时可在「历史快照」回滚",
-        "en-US": "Press Ctrl+S to save the current arrangement; roll back anytime from Snapshots"
+        "en-US": "Ctrl+S saves the arrangement; roll back from Snapshots"
+      }
+    },
+    {
+      "id": "place-unassigned",
+      "icon": "PersonAdd",
+      "text": {
+        "zh-CN": "在「未分配」里点学生，再点空座位即可入座",
+        "en-US": "Pick a student in Unassigned, then click an empty seat"
+      }
+    },
+    {
+      "id": "undo-redo",
+      "icon": "ArrowUndo",
+      "text": {
+        "zh-CN": "Ctrl+Z 撤销、Ctrl+Y 重做，「记录」页签有每一步",
+        "en-US": "Ctrl+Z undo, Ctrl+Y redo — the History tab lists each step"
+      }
+    },
+    {
+      "id": "keyboard-seats",
+      "icon": "Keyboard",
+      "text": {
+        "zh-CN": "点一下画布，方向键移动、Enter 打开座位",
+        "en-US": "Click the canvas: arrows move between seats, Enter opens one"
+      }
+    },
+    {
+      "id": "teacher-perspective",
+      "icon": "PeopleTeamToolbox",
+      "text": {
+        "zh-CN": "导出可选「教师视角」：行列反转镜像，如站在讲台所见",
+        "en-US": "Teacher View export flips and mirrors rows — the podium's angle"
+      }
+    },
+    {
+      "id": "drop-seatsets",
+      "icon": "ArrowImport",
+      "text": {
+        "zh-CN": "把 .seatsets 拖进工作台即可整包恢复数据",
+        "en-US": "Drop a .seatsets backup here to restore all data at once"
+      }
+    },
+    {
+      "id": "snapshot-retention",
+      "icon": "History",
+      "text": {
+        "zh-CN": "快照每个会场默认保留 30 份，超出自动删最旧",
+        "en-US": "Snapshots keep the latest 30 per venue; older ones are pruned"
+      }
+    },
+    {
+      "id": "messages-tab",
+      "icon": "Warning",
+      "text": {
+        "zh-CN": "生成后「消息」页签会汇总策略警告与强制安排",
+        "en-US": "Strategy warnings and forced seats land in the Messages tab"
+      }
+    },
+    {
+      "id": "member-update-from-file",
+      "icon": "DocumentArrowRight",
+      "text": {
+        "zh-CN": "换名单不必重建数据集：用「从文件更新」即可",
+        "en-US": "Swap roster contents via Update from file; the dataset stays"
       }
     },
     {
