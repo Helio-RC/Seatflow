@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### Changed
+- **画布手势代码拆分**：`SeatingCanvas` 的指针状态机、双指缩放与捕获丢失兜底移到 `SeatingCanvas.Gestures.cs`；阈值判定收敛到 `PointerGesture.ExceedsThreshold`，绘制 / 几何命中 / 布局仍留在主文件（行为不变）
+
+### Fixed
+- **触摸拖动 8px 阈值失效**：按下点取 Border 坐标、移动点取视图坐标，差值恒含列表项偏移，任何微小抖动都会启动拖拽；两处统一为视图坐标
+- **触摸落座判定统一**：幽灵高亮、松手落座、长按共用 `CanPlaceStudentOn`（`IsDisabled/IsFixed/IsOccupied` 全为 false），不再把已占座位高亮为可落座目标
+- **长按落座后误入交换模式**：长按放好学生后抬手仍会触发一次座位点击；现落座后抑制下一次点击，并补上画布点击抑制与 VM 落座方法测试
+- **捕获丢失回归用例空转**：原先用新建 `Pointer` 实例触发 `PointerCaptureLost`，必然命中「非当前指针」提前返回；现用真实指针验证「仍按下时丢捕获 = 取消本次手势，下一次点击正常」，并修正画布中关于事件顺序的注释
+- **触摸/长按落座异常静默**：视图不再直接 fire-and-forget `ExecuteDropAsync`，统一走 VM 的 `SafeExecuteAsync`；系统拖放被外部打断时记录日志后按未发生处理
+- **平移边界注释与实现对齐**：实际规则为「至少保留 `min(板面尺寸, 75% 视口)` 可见（板面小于 75% 视口时整块可见）」；保留的 25% 余量用于捏合缩放时保住锚点，文档不再写成「比视口小就整块保留」
+- **测试与死代码清理**：移除未使用的 `RawPointerPositionForTest` / `LastPointerPositionForTest` / `TouchDragStudentNameForTest` / `TouchDragActiveForTest` / `_touchDragBorder` / `HitTestSeatAt`；测试改用 `ContentOffsetForTest` 与 `BoardMargin`，去掉 `Thread.Sleep` 轮询与重复的双指手势样板
+
 ## [2.4.0] — 2026-11-29
 
 ### Added

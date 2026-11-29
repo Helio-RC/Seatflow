@@ -177,14 +177,16 @@ if (double.IsNaN(origin.X)) return;  // 哨兵检查，防止默认 (0,0) 触发
 
 - 触摸 / 手写笔**不要**在 `PointerPressed` 里 `await DragDrop.DoDragDropAsync`：触摸指针此时仍被列表捕获，`DragOver` / `Drop` 不会触发，`await` 永不返回，列表停在拖拽态、整页假死（鼠标路径不受影响，Avalonia 会释放鼠标捕获）
 - 改为「选中 + 视图自己跟踪」：按下时选中该学生，在**两棵子树的共同祖先**（视图根，而非列表项 Border）上挂 `PointerMoved` / `PointerReleased` / `PointerCaptureLost`，再 `e.Pointer.Capture(this)`；只挂在列表项上时，指针移出列表区域后事件不会回来
-- 移动超过 `TouchDragThreshold = 8px` 才进入拖拽，画布显示幽灵姓名胶囊（`SeatingCanvas.SetDragGhost`）并高亮目标座位；松手命中空座则落座
-- `OnTouchDragPointerCaptureLost` 兜底清理，捕获被别处抢走也不会卡住
-- 画布长按（`Gestures.Holding`，仅 `HoldingState.Started`）把当前选中的未分配学生放入命中的空座，作为触摸端更稳的替代手势
+- 移动超过 `TouchDragThreshold = 8px` 才进入拖拽（按下点与移动点都必须取**同一坐标系**，即 `e.GetPosition(this)`；用列表项 Border 坐标会把偏移量混进阈值），画布显示幽灵姓名胶囊（`SeatingCanvas.SetDragGhost`）并高亮可落座的目标
+- 松手时统一走 `CanPlaceStudentOn`（`IsDisabled/IsFixed/IsOccupied` 全为 false）才落座；幽灵高亮、长按、松手三处共用这一判定，避免「高亮可放但落不下」或反过来的漂移
+- `OnTouchDragPointerCaptureLost` 兜底清理：指针**仍按下**时丢捕获视为真打断，本次手势取消（不落座、不点击），下一次触摸照常可用
+- 画布长按（`Gestures.Holding`，仅 `HoldingState.Started`）把当前选中的未分配学生放入命中的空座，作为触摸端更稳的替代手势；落座后调用 `SeatingCanvas.SuppressNextClick()` 抑制抬手产生的座位点击，避免立刻进入交换模式
 
 ### 画布单指手势
 
 - 触摸 / 手写笔**没有左键**，`Properties.IsLeftButtonPressed` 恒为 `false`；放行条件是 `e.Pointer.Type is PointerType.Touch or PointerType.Pen`
 - 单指状态机按指针身份（`_activePointer`）跟踪，第二根手指不污染当前手势；重写 `OnPointerCaptureLost` 并配合 `ResetPointerState()`，捕获丢失后不再停滞在拖拽/平移态
+- 正常抬起的事件顺序是 `Released` 先于 `CaptureLost`（Headless 实测）：`CompleteGesture` 的 `finally` 已复位状态，随后到达的 `CaptureLost` 直接返回；`_isPointerPressed` 只用于判定「仍按下时丢捕获 = 真打断」
 
 ### 双指缩放
 
@@ -194,7 +196,7 @@ if (double.IsNaN(origin.X)) return;  // 哨兵检查，防止默认 (0,0) 触发
 
 ### 平移边界
 
-- `PanOffset` 统一经 `ClampPan`：每个方向至少保留 75% 视口可见（会场比视口小时整块保留），边界随缩放/窗口尺寸连续变化，不会把会场拖出视野
+- `PanOffset` 统一经 `ClampPan`：每个方向至少保留 `min(板面尺寸, 75% 视口)` 可见（板面小于 75% 视口时整块可见），边界随缩放/窗口尺寸连续变化，不会把会场拖出视野；保留 25% 的余量是为了捏合缩放时锚点不被强行拉回中心
 - `ResetView(zoom)` 同时重置缩放与平移（点击缩放百分比按钮走这里）
 
 ## 常见坑
@@ -203,6 +205,8 @@ if (double.IsNaN(origin.X)) return;  // 哨兵检查，防止默认 (0,0) 触发
 |------|------|------|------|
 | 拖不动 | 按下拖动无反应 | 使用 `PointerMoved` 启动拖放 | 改用 `PointerPressed` + `DoDragDropAsync` |
 | 触摸拖名字整页假死 | 手指按住名字拖，页面失去响应 | 触摸路径也 `await DoDragDropAsync`，指针被捕获导致 `Drop` 不触发、`await` 永不返回 | 触摸/手写笔改走「选中 + 视图捕获指针自己跟踪」，鼠标仍走系统 DnD |
+| 触摸拖拽阈值形同虚设 | 手指刚动 1px 就出现幽灵标签 | 按下点取 `e.GetPosition(border)`、移动点取 `e.GetPosition(this)`，差值恒含 Border 偏移 | 两处统一用 `e.GetPosition(this)`，阈值判定走 `PointerGesture.ExceedsThreshold` |
+| 长按落座后立刻进入交换模式 | 长按放好学生，抬手后该座位被高亮为交换源 | 长按落座后抬手仍触发 `SeatClicked` | 落座后调用 `SuppressNextClick()`，只抑制一次点击 |
 | 画布点按/拖动全失效 | 触屏上点座位、拖座位、平移都没反应 | `IsLeftButtonPressed` 在触摸/笔上恒为 `false` | 按 `PointerType.Touch or PointerType.Pen` 放行 |
 | 双指缩放抽搐 | 一捏合缩放先掉到底再弹到顶 | 两根手指共用一个位置字段，间距被覆盖成 0 | 两指分别记位置，缩放按 `起点缩放 × 当前间距 / 起点间距` 计算 |
 | 禁止光标 | 鼠标显示禁止符号 | 目标缺少 `AllowDrop="True"`，或 `e.Handled=true` 过早 + `DragEffects` 保持 `None` | 加 `AllowDrop`，`e.Handled` 移到验证后 |
