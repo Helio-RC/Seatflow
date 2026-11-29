@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [2.4.1] — 2026-11-29
+
 ### Changed
 - **画布手势代码拆分**：`SeatingCanvas` 的指针状态机、双指缩放与捕获丢失兜底移到 `SeatingCanvas.Gestures.cs`；阈值判定收敛到 `PointerGesture.ExceedsThreshold`，绘制 / 几何命中 / 布局仍留在主文件（行为不变）
 
