@@ -1711,6 +1711,33 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         return ok;
     }
 
+    /// <summary>触摸拖名字落座：异常统一由 <see cref="ViewModelBase.SafeExecuteAsync(Func{Task}, string?)"/> 记录并提示。</summary>
+    internal async Task<bool> DropStudentAtSeatAsync(string studentId, string seatId)
+    {
+        var dropped = false;
+        var completed = await SafeExecuteAsync(
+            async () => dropped = await ExecuteDropAsync(studentId, null, seatId),
+            Resources.Seating_PlaceTitle);
+        return completed && dropped;
+    }
+
+    /// <summary>触摸长按落座：把当前选中的未分配学生放入指定座位。</summary>
+    internal Task<bool> PlaceSelectedStudentAtSeatAsync(string seatId)
+    {
+        var student = SelectedUnassignedStudent;
+        return student is null
+            ? Task.FromResult(false)
+            : DropStudentAtSeatAsync(student.Id, seatId);
+    }
+
+    /// <summary>选中待放置学生（视图不直接写 VM 状态；触摸按下 / 鼠标未发生拖放时调用）。</summary>
+    internal void SelectStudentForPlacement(Student student)
+        => SelectedUnassignedStudent = student;
+
+    /// <summary>系统拖放被外部打断：记录后按「未发生拖放」处理。</summary>
+    internal void ReportExternalDragDropFailure(Exception ex)
+        => Logger?.LogWarning(ex, "系统拖放中断，按未发生处理");
+
     /// <summary>
     /// 执行拖放到垃圾桶操作：将座位上的学生移除到未分配列表。
     /// </summary>

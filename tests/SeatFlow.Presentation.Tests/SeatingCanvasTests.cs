@@ -53,6 +53,24 @@ public class SeatingCanvasTests
         return new Point(offsetX + (board.X * zoom), offsetY + (board.Y * zoom));
     }
 
+    /// <summary>两指按下（触摸捏合的统一起点）。</summary>
+    private static (IHeadlessTouchPointer A, IHeadlessTouchPointer B) TwoFingersDown(Window window, Point a, Point b)
+        => (window.TouchBegin(a), window.TouchBegin(b));
+
+    /// <summary>两指同步移动到指定位置。</summary>
+    private static void MoveBoth(Window window, (IHeadlessTouchPointer A, IHeadlessTouchPointer B) fingers, Point a, Point b)
+    {
+        window.TouchMove(fingers.A, a);
+        window.TouchMove(fingers.B, b);
+    }
+
+    /// <summary>两指抬起。</summary>
+    private static void LiftBoth(Window window, (IHeadlessTouchPointer A, IHeadlessTouchPointer B) fingers, Point a, Point b)
+    {
+        window.TouchEnd(fingers.A, a);
+        window.TouchEnd(fingers.B, b);
+    }
+
     [AvaloniaFact]
     public void 命中测试_板面坐标映射与未命中()
     {
@@ -306,6 +324,24 @@ public class SeatingCanvasTests
     }
 
     [AvaloniaFact]
+    public void 长按落座后抑制抬手点击_只吞一次()
+    {
+        var (canvas, window) = CreateCanvasWindow(CreateDisabledSnapshot());
+        var clicks = 0;
+        canvas.SeatClicked += (_, _) => clicks++;
+
+        var point = ToScreen(canvas, new Point(110, 10));
+        canvas.SuppressNextClick();
+        var touch = window.TouchBegin(point);
+        window.TouchEnd(touch, point);
+        clicks.Should().Be(0, "长按已经落座，抬手不应再触发一次座位点击（否则会进入交换模式）");
+
+        var touch2 = window.TouchBegin(point);
+        window.TouchEnd(touch2, point);
+        clicks.Should().Be(1, "抑制只生效一次，后续点击正常");
+    }
+
+    [AvaloniaFact]
     public void 触摸_拖动座位_触发拖拽放下()
     {
         var (canvas, window) = CreateCanvasWindow(CreateDisabledSnapshot());
@@ -324,21 +360,31 @@ public class SeatingCanvasTests
     }
 
     [AvaloniaFact]
-    public void 触摸_拖动中途捕获丢失_下一次点击仍可响应()
+    public void 触摸_拖动中途捕获丢失_取消本次手势且下一次点击仍可响应()
     {
-        // 假死回归：指针被系统吞掉（没有 Released）后，画布必须能自行恢复，
-        // 否则会永久停在拖动态，下一次点击毫无反应。
+        // 假死回归：指针仍按下时捕获被系统/其它控件抢走（没有 Released），
+        // 画布必须取消当前手势并复位，否则会永久停在拖动态。
         var (canvas, window) = CreateCanvasWindow(CreateDisabledSnapshot());
 
         var clicks = 0;
+        var drops = 0;
         canvas.SeatClicked += (_, _) => clicks++;
+        canvas.SeatDropped += (_, _) => drops++;
+
+        IPointer? pointer = null;
+        canvas.PointerPressed += (_, e) => pointer = e.Pointer;
 
         var start = ToScreen(canvas, new Point(110, 10));
         var end = ToScreen(canvas, new Point(160, 10));
         var touch = window.TouchBegin(start);
         window.TouchMove(touch, end);
-        // 直接结束该指针（触发 CaptureLost / 丢失 Released 场景）
+
+        // 用真实指针触发捕获丢失（与按下时的 IPointer 相同才会进入取消分支）
+        pointer.Should().NotBeNull();
+        canvas.RaiseEvent(new PointerCaptureLostEventArgs(canvas, pointer!));
         window.TouchEnd(touch, end);
+
+        drops.Should().Be(0, "捕获丢失 = 真打断，本次拖拽必须取消");
 
         var second = ToScreen(canvas, new Point(110, 10));
         var touch2 = window.TouchBegin(second);
@@ -364,39 +410,53 @@ public class SeatingCanvasTests
     }
 
     [AvaloniaFact]
-    public void 鼠标_点击座位_按下到抬起之间丢失捕获_仍应触发点击()
+    public void 鼠标_按下期间丢失捕获_取消本次手势且下一次点击仍可用()
     {
-        // 回归：未分配学生列表在 PointerPressed 里启动系统拖放（DoDragDropAsync），
-        // 抬手时它会抢走 / 释放指针捕获；若捕获丢失就取消手势，点击会被吞掉，
-        // 表现为「点学生再点座位毫无反应」。
+        // 捕获丢失发生在「仍按下」期间 = 真正被打断（其它控件接管 / 系统手势）：
+        // 本次手势取消，随后的抬起不再补发点击；画布必须回到干净状态。
         var (canvas, window) = CreateCanvasWindow(CreateDisabledSnapshot());
 
         var clicks = 0;
         canvas.SeatClicked += (_, _) => clicks++;
+
+        IPointer? pointer = null;
+        canvas.PointerPressed += (_, e) => pointer = e.Pointer;
 
         var point = ToScreen(canvas, new Point(110, 10));
         window.MouseDown(point, MouseButton.Left);
-        canvas.RaiseEvent(new PointerCaptureLostEventArgs(canvas, new Pointer(0, PointerType.Mouse, true)));
+        pointer.Should().NotBeNull();
+        canvas.RaiseEvent(new PointerCaptureLostEventArgs(canvas, pointer!));
         window.MouseUp(point, MouseButton.Left);
 
-        clicks.Should().Be(1, "捕获丢失发生在按下期间、随后正常抬起时，点击不应被吞");
+        clicks.Should().Be(0, "按下期间丢失捕获应取消本次点击，避免被外部手势打断后误触发");
+
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        clicks.Should().Be(1, "取消后画布必须回到干净状态，下一次点击正常");
     }
 
     [AvaloniaFact]
-    public void 触摸_点击座位_按下到抬起之间丢失捕获_仍应触发点击()
+    public void 触摸_按下期间丢失捕获_取消本次手势且下一次点击仍可用()
     {
         var (canvas, window) = CreateCanvasWindow(CreateDisabledSnapshot());
 
         var clicks = 0;
         canvas.SeatClicked += (_, _) => clicks++;
 
+        IPointer? pointer = null;
+        canvas.PointerPressed += (_, e) => pointer = e.Pointer;
+
         var point = ToScreen(canvas, new Point(110, 10));
         var touch = window.TouchBegin(point);
-        canvas.RaiseEvent(new PointerCaptureLostEventArgs(
-            canvas, new Pointer(1, PointerType.Touch, true)));
+        pointer.Should().NotBeNull();
+        canvas.RaiseEvent(new PointerCaptureLostEventArgs(canvas, pointer!));
         window.TouchEnd(touch, point);
 
-        clicks.Should().Be(1, "触摸点击在捕获丢失后仍应可用");
+        clicks.Should().Be(0, "触摸按下期间丢失捕获应取消本次点击");
+
+        var touch2 = window.TouchBegin(point);
+        window.TouchEnd(touch2, point);
+        clicks.Should().Be(1, "取消后画布必须回到干净状态，下一次触摸点击正常");
     }
 
     // ── 双指缩放（触摸设备没有滚轮，捏合是唯一缩放入口） ──
@@ -408,12 +468,12 @@ public class SeatingCanvasTests
         var zoomBefore = canvas.Zoom;
 
         var center = ToScreen(canvas, new Point(100, 60));
-        var fingerA = window.TouchBegin(new Point(center.X - 20, center.Y));
-        var fingerB = window.TouchBegin(new Point(center.X + 20, center.Y));
-        window.TouchMove(fingerA, new Point(center.X - 60, center.Y));
-        window.TouchMove(fingerB, new Point(center.X + 60, center.Y));
-        window.TouchEnd(fingerA, new Point(center.X - 60, center.Y));
-        window.TouchEnd(fingerB, new Point(center.X + 60, center.Y));
+        var fingers = TwoFingersDown(window,
+            new Point(center.X - 20, center.Y), new Point(center.X + 20, center.Y));
+        MoveBoth(window, fingers,
+            new Point(center.X - 60, center.Y), new Point(center.X + 60, center.Y));
+        LiftBoth(window, fingers,
+            new Point(center.X - 60, center.Y), new Point(center.X + 60, center.Y));
 
         canvas.Zoom.Should().BeGreaterThan(zoomBefore, "张开两指必须放大画布");
     }
@@ -426,12 +486,12 @@ public class SeatingCanvasTests
         var zoomBefore = canvas.Zoom;
 
         var center = ToScreen(canvas, new Point(60, 40));
-        var fingerA = window.TouchBegin(new Point(center.X - 80, center.Y));
-        var fingerB = window.TouchBegin(new Point(center.X + 80, center.Y));
-        window.TouchMove(fingerA, new Point(center.X - 30, center.Y));
-        window.TouchMove(fingerB, new Point(center.X + 30, center.Y));
-        window.TouchEnd(fingerA, new Point(center.X - 30, center.Y));
-        window.TouchEnd(fingerB, new Point(center.X + 30, center.Y));
+        var fingers = TwoFingersDown(window,
+            new Point(center.X - 80, center.Y), new Point(center.X + 80, center.Y));
+        MoveBoth(window, fingers,
+            new Point(center.X - 30, center.Y), new Point(center.X + 30, center.Y));
+        LiftBoth(window, fingers,
+            new Point(center.X - 30, center.Y), new Point(center.X + 30, center.Y));
 
         canvas.Zoom.Should().BeLessThan(zoomBefore, "收拢两指必须缩小画布");
     }
@@ -468,10 +528,10 @@ public class SeatingCanvasTests
         canvas.SeatClicked += (_, _) => clicks++;
 
         var center = ToScreen(canvas, new Point(100, 60));
-        var fingerA = window.TouchBegin(new Point(center.X - 40, center.Y));
-        var fingerB = window.TouchBegin(new Point(center.X + 40, center.Y));
-        window.TouchEnd(fingerA, new Point(center.X - 40, center.Y));
-        window.TouchEnd(fingerB, new Point(center.X + 40, center.Y));
+        var fingers = TwoFingersDown(window,
+            new Point(center.X - 40, center.Y), new Point(center.X + 40, center.Y));
+        LiftBoth(window, fingers,
+            new Point(center.X - 40, center.Y), new Point(center.X + 40, center.Y));
 
         clicks.Should().Be(0);
 
@@ -493,16 +553,16 @@ public class SeatingCanvasTests
         var (canvas, window) = CreateCanvasWindow(CreateSnapshot());
         var center = ToScreen(canvas, new Point(100, 60));
 
-        var fingerA = window.TouchBegin(new Point(center.X - 20, center.Y));
-        var fingerB = window.TouchBegin(new Point(center.X + 20, center.Y));
+        var fingers = TwoFingersDown(window,
+            new Point(center.X - 20, center.Y), new Point(center.X + 20, center.Y));
 
         // 只动第一根手指：两指间距 40 → 80，缩放应精确翻倍
-        window.TouchMove(fingerA, new Point(center.X - 60, center.Y));
+        window.TouchMove(fingers.A, new Point(center.X - 60, center.Y));
 
         canvas.Zoom.Should().BeApproximately(2.0, 0.05, "间距翻倍时缩放应翻倍，不能塌到最小缩放");
 
-        window.TouchEnd(fingerA, new Point(center.X - 60, center.Y));
-        window.TouchEnd(fingerB, new Point(center.X + 20, center.Y));
+        LiftBoth(window, fingers,
+            new Point(center.X - 60, center.Y), new Point(center.X + 20, center.Y));
     }
 
     [AvaloniaFact]
@@ -511,20 +571,20 @@ public class SeatingCanvasTests
         var (canvas, window) = CreateCanvasWindow(CreateSnapshot());
         var center = ToScreen(canvas, new Point(100, 60));
 
-        var fingerA = window.TouchBegin(new Point(center.X - 20, center.Y));
-        var fingerB = window.TouchBegin(new Point(center.X + 20, center.Y));
+        var fingers = TwoFingersDown(window,
+            new Point(center.X - 20, center.Y), new Point(center.X + 20, center.Y));
 
         var zooms = new List<double> { canvas.Zoom };
         for (var step = 1; step <= 3; step++)
         {
-            window.TouchMove(fingerA, new Point(center.X - 20 - (step * 20), center.Y));
+            window.TouchMove(fingers.A, new Point(center.X - 20 - (step * 20), center.Y));
             zooms.Add(canvas.Zoom);
-            window.TouchMove(fingerB, new Point(center.X + 20 + (step * 20), center.Y));
+            window.TouchMove(fingers.B, new Point(center.X + 20 + (step * 20), center.Y));
             zooms.Add(canvas.Zoom);
         }
 
-        window.TouchEnd(fingerA, new Point(center.X - 80, center.Y));
-        window.TouchEnd(fingerB, new Point(center.X + 80, center.Y));
+        LiftBoth(window, fingers,
+            new Point(center.X - 80, center.Y), new Point(center.X + 80, center.Y));
 
         for (var i = 1; i < zooms.Count; i++)
         {
@@ -544,16 +604,16 @@ public class SeatingCanvasTests
         var center = ToScreen(canvas, new Point(25, 15));
         canvas.HitTestSeat(center)!.Id.Should().Be("s1");
 
-        var fingerA = window.TouchBegin(new Point(center.X - 30, center.Y));
-        var fingerB = window.TouchBegin(new Point(center.X + 30, center.Y));
-        window.TouchMove(fingerA, new Point(center.X - 60, center.Y));
-        window.TouchMove(fingerB, new Point(center.X + 60, center.Y));
+        var fingers = TwoFingersDown(window,
+            new Point(center.X - 30, center.Y), new Point(center.X + 30, center.Y));
+        MoveBoth(window, fingers,
+            new Point(center.X - 60, center.Y), new Point(center.X + 60, center.Y));
 
         canvas.HitTestSeat(center).Should().NotBeNull("缩放锚点下方的座位不应漂走");
         canvas.HitTestSeat(center)!.Id.Should().Be("s1");
 
-        window.TouchEnd(fingerA, new Point(center.X - 60, center.Y));
-        window.TouchEnd(fingerB, new Point(center.X + 60, center.Y));
+        LiftBoth(window, fingers,
+            new Point(center.X - 60, center.Y), new Point(center.X + 60, center.Y));
     }
 
     [AvaloniaFact]
@@ -562,19 +622,19 @@ public class SeatingCanvasTests
         var (canvas, window) = CreateCanvasWindow(CreateSnapshot());
         var center = ToScreen(canvas, new Point(100, 60));
 
-        var fingerA = window.TouchBegin(new Point(center.X - 20, center.Y));
-        var fingerB = window.TouchBegin(new Point(center.X + 20, center.Y));
+        var fingers = TwoFingersDown(window,
+            new Point(center.X - 20, center.Y), new Point(center.X + 20, center.Y));
 
-        window.TouchMove(fingerA, new Point(center.X - 200, center.Y));
-        window.TouchMove(fingerB, new Point(center.X + 200, center.Y));
+        MoveBoth(window, fingers,
+            new Point(center.X - 200, center.Y), new Point(center.X + 200, center.Y));
         canvas.Zoom.Should().Be(SeatingCanvas.MaxZoom, "缩放到上限时夹在 3.0");
 
-        window.TouchMove(fingerA, new Point(center.X - 40, center.Y));
-        window.TouchMove(fingerB, new Point(center.X + 40, center.Y));
+        MoveBoth(window, fingers,
+            new Point(center.X - 40, center.Y), new Point(center.X + 40, center.Y));
         canvas.Zoom.Should().BeLessThan(SeatingCanvas.MaxZoom - 0.3, "合拢后必须立即回落，不能被上限卡住");
 
-        window.TouchEnd(fingerA, new Point(center.X - 40, center.Y));
-        window.TouchEnd(fingerB, new Point(center.X + 40, center.Y));
+        LiftBoth(window, fingers,
+            new Point(center.X - 40, center.Y), new Point(center.X + 40, center.Y));
     }
 
     [AvaloniaFact]
@@ -640,6 +700,33 @@ public class SeatingCanvasTests
         (offset.X + boardWidth).Should().BeLessThanOrEqualTo(canvas.Bounds.Width + 0.001,
             "板面小于视口时整块板面都必须留在视口内");
         (offset.Y + boardHeight).Should().BeLessThanOrEqualTo(canvas.Bounds.Height + 0.001);
+    }
+
+    [AvaloniaFact]
+    public void 平移超界_板面占视口九成时仍保留七成半视口可见()
+    {
+        // 板面 360×270 占 400×300 视口的 90%：按 min(板面, 75% 视口) 收敛，
+        // 保证每个方向仍有 75% 视口被板面覆盖，用户能把会场拖回来。
+        var canvas = new SeatingCanvas
+        {
+            Snapshot = new SeatLayoutSnapshot([new SeatVisual("s1", 0, 0, 50, 30)], 360, 270)
+        };
+        var window = new Window { Width = 400, Height = 300, Content = canvas };
+        window.Show();
+        window.UpdateLayout();
+        canvas.Zoom = 1.0;
+        canvas.PanOffset = default;
+
+        canvas.PanOffset = new Vector(100000, 100000);
+
+        var offset = canvas.ContentOffsetForTest;
+        var boardWidth = canvas.Snapshot!.BoardWidth * canvas.Zoom;
+        var boardHeight = canvas.Snapshot.BoardHeight * canvas.Zoom;
+
+        VisibleWidth(offset.X, boardWidth, canvas.Bounds.Width)
+            .Should().BeGreaterThanOrEqualTo(Math.Min(boardWidth, canvas.Bounds.Width * 0.75) - 0.001);
+        VisibleHeight(offset.Y, boardHeight, canvas.Bounds.Height)
+            .Should().BeGreaterThanOrEqualTo(Math.Min(boardHeight, canvas.Bounds.Height * 0.75) - 0.001);
     }
 
     [AvaloniaFact]

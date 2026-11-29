@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentAssertions;
 using NSubstitute;
@@ -11,6 +12,7 @@ using SeatFlow.Application.Services;
 using SeatFlow.Core.Enums;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Workspace;
+using SeatFlow.Presentation.Avalonia.Controls;
 using SeatFlow.Presentation.Avalonia.Services;
 using SeatFlow.Presentation.Avalonia.ViewModels;
 using SeatFlow.Presentation.Avalonia.Views;
@@ -107,46 +109,29 @@ public class SeatingArrangementViewTouchDragTests
     }
 
     /// <summary>板面坐标 → 窗口坐标（先按 ToBoard 的逆变换落到画布坐标，再换到窗口）。</summary>
-    private static Point SeatInCanvasToWindow(SeatFlow.Presentation.Avalonia.Controls.SeatingCanvas canvas,
-        Visual view, Point inBoard)
+    private static Point SeatInCanvasToWindow(SeatingCanvas canvas, Visual view, Point inBoard)
     {
-        var (offsetX, offsetY) = ContentOrigin(canvas);
-        var inCanvas = new Point(offsetX + (inBoard.X * canvas.Zoom), offsetY + (inBoard.Y * canvas.Zoom));
+        var origin = canvas.ContentOffsetForTest;
+        var inCanvas = new Point(
+            origin.X + (inBoard.X * canvas.Zoom),
+            origin.Y + (inBoard.Y * canvas.Zoom));
         var canvasOrigin = canvas.TranslatePoint(default, view) ?? default;
         return new Point(inCanvas.X + canvasOrigin.X, inCanvas.Y + canvasOrigin.Y);
-    }
-
-    /// <summary>板面原点在画布坐标系中的位置（与 SeatingCanvas.ToBoard 同一公式）。</summary>
-    private static (double X, double Y) ContentOrigin(SeatFlow.Presentation.Avalonia.Controls.SeatingCanvas canvas)
-    {
-        var snapshot = canvas.Snapshot!;
-        var zoom = canvas.Zoom;
-        if (snapshot.BoardHeight <= 0 || snapshot.BoardWidth <= 0) return (0, 0);
-        var contentWidth = snapshot.BoardWidth * zoom;
-        var contentHeight = snapshot.BoardHeight * zoom;
-        const double margin = 24;
-        var x = contentWidth + (margin * 2) < canvas.Bounds.Width
-            ? (canvas.Bounds.Width - contentWidth) / 2
-            : margin;
-        var y = contentHeight + (margin * 2) < canvas.Bounds.Height
-            ? (canvas.Bounds.Height - contentHeight) / 2
-            : margin;
-        return (x + canvas.PanOffset.X, y + canvas.PanOffset.Y);
     }
 
     /// <summary>在画布上找一个不绘制任何座位的空白点（避开座位与覆盖物）。</summary>
     private static Point BlankPointInWindow(SeatingArrangementView view)
     {
-        var canvas = view.FindControl<SeatFlow.Presentation.Avalonia.Controls.SeatingCanvas>("SeatCanvas")!;
+        var canvas = view.FindControl<SeatingCanvas>("SeatCanvas")!;
         var snapshot = canvas.Snapshot!;
         var zoom = canvas.Zoom;
-        var (offsetX, offsetY) = ContentOrigin(canvas);
+        var origin = canvas.ContentOffsetForTest;
         for (var y = 8.0; y < canvas.Bounds.Height - 8; y += 16)
         {
             for (var x = 8.0; x < canvas.Bounds.Width - 8; x += 16)
             {
-                var board = new Point((x - offsetX) / zoom, (y - offsetY) / zoom);
-                if (canvas.HitTestSeatAt(new Point(x, y)) is not null) continue;
+                var board = new Point((x - origin.X) / zoom, (y - origin.Y) / zoom);
+                if (canvas.HitTestSeat(new Point(x, y)) is not null) continue;
                 if (snapshot.Overlays is { } overlays && overlays.Any(o =>
                         board.X >= o.X && board.X <= o.X + o.Width
                         && board.Y >= o.Y && board.Y <= o.Y + o.Height))
@@ -176,13 +161,7 @@ public class SeatingArrangementViewTouchDragTests
         window.TouchMove(touch, target);
         window.TouchEnd(touch, target);
         window.UpdateLayout();
-        for (var i = 0; i < 20; i++)
-        {
-            window.UpdateLayout();
-            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            if (!vm.UnassignedStudents.Any(s => s.Id == "stu-1")) break;
-            System.Threading.Thread.Sleep(20);
-        }
+        Dispatcher.UIThread.RunJobs();
 
         view.TouchDragEventCountForTest.Should().BeGreaterThan(0, "触摸移动应被视图收到");
         vm.UnassignedStudents.Select(s => s.Id).Should().NotContain("stu-1",
@@ -204,6 +183,40 @@ public class SeatingArrangementViewTouchDragTests
 
         vm.SelectedUnassignedStudent?.Id.Should().Be("stu-2", "轻点应选中该学生，供随后点座位放置");
         vm.UnassignedStudents.Select(s => s.Id).Should().Contain("stu-2");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void 触摸微动小于阈值_不进入拖拽()
+    {
+        var (window, view, _, _) = CreatePage();
+        var row = FindStudentRow(view, "未分配甲");
+        var start = row.TranslatePoint(new Point(20, row.Bounds.Height / 2), view)!.Value;
+        var canvas = view.FindControl<SeatingCanvas>("SeatCanvas")!;
+
+        var touch = window.TouchBegin(start);
+        window.TouchMove(touch, new Point(start.X + 4, start.Y + 4));
+        canvas.DragGhostVisibleForTest.Should().BeFalse("8px 阈值内不应启动拖拽（坐标必须与按下点同系）");
+
+        window.TouchMove(touch, new Point(start.X + 12, start.Y + 12));
+        canvas.DragGhostVisibleForTest.Should().BeTrue("超过阈值后应显示幽灵标签");
+
+        window.TouchEnd(touch, new Point(start.X + 12, start.Y + 12));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task 长按落座方法_把选中学生放入空座()
+    {
+        var (window, _, vm, students) = CreatePage();
+        // 直接调 VM 方法没有输入事件帮忙泵消息：显式触发一次页面进入加载，确保工作区就绪
+        await vm.OnEnterAsync(CancellationToken.None);
+        vm.SelectStudentForPlacement(students.First(s => s.Id == "stu-1"));
+
+        var ok = await vm.PlaceSelectedStudentAtSeatAsync("R3C0");
+
+        ok.Should().BeTrue("长按落座应执行成功");
+        vm.UnassignedStudents.Select(s => s.Id).Should().NotContain("stu-1");
         window.Close();
     }
 

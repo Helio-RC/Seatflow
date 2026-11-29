@@ -26,6 +26,12 @@ public partial class SeatingArrangementView : UserControl
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+
+        // 触摸拖名字的跨栏跟踪：监听挂在视图根上（父级捕获，能收到子元素事件），
+        // 只注册一次；未在拖拽时处理器内部直接返回。
+        AddHandler(PointerMovedEvent, (EventHandler<PointerEventArgs>)OnTouchDragPointerMoved);
+        AddHandler(PointerReleasedEvent, (EventHandler<PointerReleasedEventArgs>)OnTouchDragPointerReleased);
+        AddHandler(PointerCaptureLostEvent, (EventHandler<PointerCaptureLostEventArgs>)OnTouchDragPointerCaptureLost);
     }
 
     private void OnLoaded(object? sender, RoutedEventArgs e)
@@ -178,27 +184,20 @@ public partial class SeatingArrangementView : UserControl
         // 触摸/手写笔没有「左键」概念：若在此 await DoDragDropAsync，
         // 触摸指针仍被列表捕获、DragOver/Drop 不会触发、await 永不返回 → 界面假死。
         // 因此触摸改为：选中该学生 + 由列表自己跟踪手指，拖到画布上再落座。
+        var vm = DataContext as SeatingArrangementViewModel;
+
         if (e.Pointer.Type is PointerType.Touch or PointerType.Pen)
         {
-            if (DataContext is SeatingArrangementViewModel touchVm)
-                touchVm.SelectedUnassignedStudent = student;
+            vm?.SelectStudentForPlacement(student);
 
             _touchDragStudent = student;
             _touchDragStarted = false;
             _touchDragPointer = e.Pointer;
-            _touchDragBorder = border;
-            _touchDragStart = e.GetPosition(border);
+            // 必须与 OnTouchDragPointerMoved 的 e.GetPosition(this) 同一坐标系；
+            // 用 Border 坐标会让偏移量混进阈值比较，8px 阈值形同失效。
+            _touchDragStart = e.GetPosition(this);
             TouchDragEventCountForTest = 0;
 
-            // 指针事件一律挂在画布所在的层上（父级捕获，能收到子元素事件）：
-            // 未分配列表在另一个子树上、滚出画布区域后指针事件不会回到被捕获的 Border，
-            // 所以监听必须放在两棵树共同的祖先上，才能跨栏跟踪到座位。
-            this.RemoveHandler(PointerMovedEvent, (EventHandler<PointerEventArgs>)OnTouchDragPointerMoved);
-            this.RemoveHandler(PointerReleasedEvent, (EventHandler<PointerReleasedEventArgs>)OnTouchDragPointerReleased);
-            this.RemoveHandler(PointerCaptureLostEvent, (EventHandler<PointerCaptureLostEventArgs>)OnTouchDragPointerCaptureLost);
-            this.AddHandler(PointerMovedEvent, (EventHandler<PointerEventArgs>)OnTouchDragPointerMoved);
-            this.AddHandler(PointerReleasedEvent, (EventHandler<PointerReleasedEventArgs>)OnTouchDragPointerReleased);
-            this.AddHandler(PointerCaptureLostEvent, (EventHandler<PointerCaptureLostEventArgs>)OnTouchDragPointerCaptureLost);
             e.Pointer.Capture(this);
             e.Handled = true;
             return;
@@ -217,18 +216,16 @@ public partial class SeatingArrangementView : UserControl
         {
             result = await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // 捕获被抢占等异常不应让列表停在拖拽状态
+            // 捕获被抢占等异常不应让列表停在拖拽状态；记录后按「未发生拖放」处理。
+            vm?.ReportExternalDragDropFailure(ex);
             result = DragDropEffects.None;
         }
 
         // 如果没有发生拖放，手动设置选中项（因为 DoDragDropAsync 阻止了 ListBox 的默认选择行为）
-        if (result == DragDropEffects.None
-            && DataContext is SeatingArrangementViewModel vm)
-        {
-            vm.SelectedUnassignedStudent = student;
-        }
+        if (result == DragDropEffects.None && vm is not null)
+            vm.SelectStudentForPlacement(student);
     }
 
     // ── 触摸拖名字：列表捕获指针，移到画布上时由画布报告目标座位 ──
@@ -237,10 +234,6 @@ public partial class SeatingArrangementView : UserControl
     private bool _touchDragStarted;
     private IPointer? _touchDragPointer;
     private Point _touchDragStart;
-    private Visual? _touchDragBorder;
-
-
-
 
     private void OnTouchDragPointerMoved(object? sender, PointerEventArgs e)
     {
@@ -253,36 +246,31 @@ public partial class SeatingArrangementView : UserControl
         TouchDragEventCountForTest++;
         if (!_touchDragStarted)
         {
-            if (Math.Abs(position.X - _touchDragStart.X) <= TouchDragThreshold
-                && Math.Abs(position.Y - _touchDragStart.Y) <= TouchDragThreshold)
-            {
+            if (!PointerGesture.ExceedsThreshold(position, _touchDragStart, TouchDragThreshold))
                 return;
-            }
-
             _touchDragStarted = true;
         }
 
-        UpdateTouchDragTarget(position, null);
+        UpdateTouchDragTarget(position);
     }
 
 
-    private void OnTouchDragPointerReleased(object? sender, PointerReleasedEventArgs e)
+    private async void OnTouchDragPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         if (!ReferenceEquals(e.Pointer, _touchDragPointer)) return;
 
         var dropped = _touchDragStarted;
         var student = _touchDragStudent;
-        var position = e.GetPosition(this);
-        var seat = dropped ? HitTestSeatOnCanvas(position, null) : null;
+        var seat = dropped ? HitTestSeatOnCanvas(e.GetPosition(this)) : null;
         TouchDragEventCountForTest++;
 
         EndTouchDrag(e.Pointer);
 
         // 松开在可放置的座位上 → 落座；否则回到点选（用户随后点座位即可放置）
-        if (dropped && student is not null && seat is not null
+        if (dropped && student is not null && CanPlaceStudentOn(seat)
             && DataContext is SeatingArrangementViewModel vm)
         {
-            _ = vm.ExecuteDropAsync(student.Id, null, seat.Id);
+            await vm.DropStudentAtSeatAsync(student.Id, seat!.Id);
         }
     }
 
@@ -293,48 +281,40 @@ public partial class SeatingArrangementView : UserControl
             EndTouchDrag(null);
     }
 
+    /// <summary>未分配学生可落座的统一判定（幽灵高亮、触摸落座、长按共用）。</summary>
+    private static bool CanPlaceStudentOn(SeatVisual? seat)
+        => seat is { IsDisabled: false, IsFixed: false, IsOccupied: false };
+
     /// <summary>指针位于画布上方时上报目标座位并画幽灵名字；离开画布则清除高亮。</summary>
-    private void UpdateTouchDragTarget(Point position, Visual? coordinateSource)
+    private void UpdateTouchDragTarget(Point position)
     {
-        var seat = HitTestSeatOnCanvas(position, coordinateSource);
-        var canvasPoint = TranslateToCanvas(position, coordinateSource);
-        SeatCanvas.SetDragGhost(_touchDragStudent?.Name, canvasPoint);
-        SeatCanvas.SetDropTarget(seat is { IsDisabled: false, IsFixed: false } ? seat.Id : null);
+        var seat = HitTestSeatOnCanvas(position);
+        SeatCanvas.SetDragGhost(_touchDragStudent?.Name, TranslateToCanvas(position));
+        SeatCanvas.SetDropTarget(CanPlaceStudentOn(seat) ? seat!.Id : null);
     }
 
-    private Point? TranslateToCanvas(Point position, Visual? coordinateSource)
+    /// <summary>视图坐标 → 画布坐标（指针由本视图捕获，两者共享视图坐标系）。</summary>
+    private Point TranslateToCanvas(Point position)
     {
-        // 指针由本视图捕获时 position 是「视图坐标」；画布是视图里的子控件，
-        // 必须再减去画布相对视图的偏移才是画布坐标。鼠标 DnD 传入的元素坐标也走同一条路。
-        var inThis = coordinateSource is null || ReferenceEquals(coordinateSource, this)
-            ? position
-            : TranslateFrom(coordinateSource, position, this);
         var offset = SeatCanvas.TranslatePoint(default, this);
         return offset is { } origin
-            ? new Point(inThis.X - origin.X, inThis.Y - origin.Y)
-            : inThis;
+            ? new Point(position.X - origin.X, position.Y - origin.Y)
+            : position;
     }
 
-    private SeatVisual? HitTestSeatOnCanvas(Point position, Visual? coordinateSource)
+    private SeatVisual? HitTestSeatOnCanvas(Point position)
     {
-        var canvasPoint = TranslateToCanvas(position, coordinateSource);
-        if (canvasPoint is not { } point)
+        var canvasPoint = TranslateToCanvas(position);
+        if (!new Rect(SeatCanvas.Bounds.Size).Contains(canvasPoint))
             return null;
-        if (!new Rect(SeatCanvas.Bounds.Size).Contains(point))
-            return null;
-        return SeatCanvas.HitTestSeat(point);
+        return SeatCanvas.HitTestSeat(canvasPoint);
     }
-
-    /// <summary>把 <paramref name="from"/> 坐标系中的点换算到 <paramref name="to"/> 坐标系。</summary>
-    private static Point TranslateFrom(Visual from, Point point, Visual to)
-        => from.TranslatePoint(point, to) ?? point;
 
     private void EndTouchDrag(IPointer? pointer)
     {
         _touchDragStudent = null;
         _touchDragStarted = false;
         _touchDragPointer = null;
-        _touchDragBorder = null;
         SeatCanvas.SetDragGhost(null, null);
         SeatCanvas.SetDropTarget(null);
         pointer?.Capture(null);
@@ -342,12 +322,6 @@ public partial class SeatingArrangementView : UserControl
 
     /// <summary>触摸拖名字的启动阈值（页坐标像素）。</summary>
     private const double TouchDragThreshold = 8;
-
-    /// <summary>当前正在触摸拖拽的学生姓名（测试/诊断用）。</summary>
-    internal string? TouchDragStudentNameForTest => _touchDragStudent?.Name;
-
-    /// <summary>触摸拖拽是否已越过启动阈值（测试/诊断用）。</summary>
-    internal bool TouchDragActiveForTest => _touchDragStarted;
 
     /// <summary>触摸拖拽收到指针事件的次数（测试用）。</summary>
     internal int TouchDragEventCountForTest { get; private set; }
@@ -365,10 +339,12 @@ public partial class SeatingArrangementView : UserControl
         if (student is null) return;
 
         var seat = SeatCanvas.HitTestSeat(e.Position);
-        if (seat is null || seat.IsDisabled || seat.IsFixed || seat.IsOccupied) return;
+        if (seat is null || !CanPlaceStudentOn(seat)) return;
 
         e.Handled = true;
-        await vm.ExecuteDropAsync(student.Id, null, seat.Id);
+        // 长按已经完成落座：抬手时不要再走一次座位点击（否则会立刻进入交换模式）。
+        SeatCanvas.SuppressNextClick();
+        await vm.PlaceSelectedStudentAtSeatAsync(seat.Id);
     }
 
     // ── 画布作为外部拖放目标 ──
