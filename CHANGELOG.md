@@ -4,20 +4,29 @@
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-11-29
+
 ### Added
-- **工作台空态提示轮换显示**：内容改由嵌入资源 `Data/tips.json` 定义（单数组 + 内联 i18n，支持 FluentUI 图标与 `{appVersion}` / `{time}` 占位符），每 8 秒顺序轮换一条、进入页面随机起点、指针停留暂停、离开页面或生成座位安排后停表；切换时 120ms 淡入淡出。数据缺失时回退到原「长按连续生成」文案。未知占位符与无法识别的图标名按「原样保留 / 只丢图标」处理，不吞内容
+- **工作台空态提示轮换显示**：内容改由嵌入资源 `Data/tips.json` 定义（单数组 + 内联 i18n，支持 FluentUI 图标与 `{appVersion}` / `{time}` 占位符），每 8 秒顺序轮换一条、进入页面随机起点、指针停留暂停、离开页面或生成座位安排后停表；切换时 120ms 淡入淡出。数据缺失时回退到原「长按连续生成」文案。未知占位符与无法识别的图标名按「原样保留 / 只丢图标」处理，不吞内容。提示扩充到 14 条（新增未分配点选入座、`Ctrl+Z`/`Ctrl+Y` 与「记录」页签、画布方向键 + `Enter`、导出「教师视角」行列反转、`.seatsets` 拖入整包恢复、快照每会场保留 30 份、策略警告汇总等），英文文案压到 54–63 字符避免 360px 窄屏截断
 - **从工作台导出的 xlsx 恢复工作区**：导出产物新增隐藏工作表 `seatflow`（magic + 分块 `base64(gzip(payload))`），内含会场、名单（含学生 ID）与「格子 → 座位」映射；工作台命令栏新增「导入结果」（保存左侧，手机档收进 `⋯`，并支持把 `.xlsx` 拖入工作台）。点击后先提示「仅支持 SeatFlow 导出的座位结果」，再三选：**临时修改**（仅内存，不写任何文件）/ **导入数据**（补写缺失的会场与名单、写一条快照）/ **取消**
 - 导入以**表格可见文本**为准：在 Excel 里改名/换人后导回同样生效；名单内重名用单元格零宽标记消歧，无法分辨者留空并汇总告警；表格结构被改动（插删行列、改表名）时拒绝导入
 - 会场**永不覆盖**：本机缺失才写入、哈希一致跳过、内容不同只告警；名单内容不同则另存副本（名称后缀 `(导入)`）
 - 第 2 行信息行新增批注：建议在 SeatFlow 内微调后再导出；改座位请剪切单元格而非删除重打
+- **触屏长按落座**：画布长按（`Gestures.Holding`）把当前选中的未分配学生放入长按命中的空座，作为触摸设备上比拖拽更稳的替代手势
 
 ### Changed
 - **导出产物结构调整**：Excel 布局导出不再单独写 `Metadata` 工作表，元数据并入隐藏恢复表；`Seating` 表结构与打印设置不变
 - **快照会场来源改为当前内存布局**：`CreateSnapshotAsync` 的 `venueFile`/`venueHash` 由 `_currentLayout` 序列化生成（此前读仓储原文），使临时导入态、离开拦截保存、回滚前自动备份三条入口都能写出自包含快照
 - **哈希算法收敛**：会场/名单的内容哈希与序列化口径集中到 `ContentHashHelper`，导出端与落盘端共用同一实现
+- **依赖升级（累计自 2.3.1）**：Avalonia 12.1.4 → 12.2.0（含 Desktop / Browser / Themes.Fluent / Fonts.Inter / Headless / Headless.XUnit / Skia）、ReactiveUI.Avalonia 12.1.6 → 12.1.9（依赖 ReactiveUI 28 / ReactiveUI.Binding 12.1）、SkiaSharp 与 `SkiaSharp.NativeAssets.Linux` 4.154.0 → 4.158.0、Microsoft.Extensions 10.0.14 → 11.0.0（含 `System.Security.Cryptography.Xml`）、Serilog 4.4.0 → 4.4.1、Serilog.Extensions.Logging 10.0.0 → 11.0.0、CsvHelper 34.0.0 → 34.1.0、EPPlus 8.7.2 → 8.7.3、OpenTelemetry 1.20.1 → 1.21.0、Markdig 1.5.1 → 1.6.0、QuestPDF 2026.9.1 → 2026.9.2、Microsoft.NET.Test.Sdk 18.11.0 → 18.12.0、xunit.v3 4.0.2 → 4.0.3（`Presentation.Tests` 继续锁定 3.2.2，Avalonia.Headless.XUnit 12.2.0 仍按 3.2.2 编译）；`vpk` / `Velopack` 1.2.161 已是最新稳定版，`avdt` 2.2.3 与 `run-script` 0.6.0 同为最新
+- **ReactiveUI 28 的命名空间改为显式声明**：ReactiveUI 27+ 只在 `ImplicitUsings=enable` 时自动导入 `ReactiveUI.Binding` / `ReactiveUI.Binding.ObservableForProperty`，本项目显式管理 using，故在 `SeatFlow.Presentation.Avalonia.csproj` 中用 `<Using>` 声明这两个命名空间（对应 dependabot #88 的构建失败修复）
 
-
-- **依赖升级**：Avalonia 12.1.4 → 12.1.6（含 Desktop / Browser / Themes.Fluent / Fonts.Inter / Headless / Headless.XUnit / Skia）、SkiaSharp 与 `SkiaSharp.NativeAssets.Linux` 4.154.0 → 4.156.1、Microsoft.Extensions 10.0.14 → 11.0.0（含 `System.Security.Cryptography.Xml`）、OpenTelemetry 1.20.1 → 1.21.0、Markdig 1.5.1 → 1.6.0、QuestPDF 2026.9.1 → 2026.9.2、Microsoft.NET.Test.Sdk 18.11.0 → 18.12.0、xunit.v3 4.0.2 → 4.0.3（`Presentation.Tests` 继续锁定 3.2.2）；`vpk` / `Velopack` 1.2.161 已是最新稳定版，`avdt` 2.2.3 与 `run-script` 0.6.0 同为最新
+### Fixed
+- **触屏拖动选人假死**：在触摸屏 / 手写笔设备上，从「未分配」列表拖动学生时列表卡在拖拽态、整页失去响应。根因是触摸路径也 `await DragDrop.DoDragDropAsync`——触摸指针仍被捕获，`DragOver`/`Drop` 不触发、`await` 永不返回。触摸/手写笔改走「选中 + 视图根捕获指针自己跟踪」：移动超过 8px 启动拖拽、画布显示幽灵姓名胶囊与目标高亮、松手命中空座落座，`PointerCaptureLost` 兜底清理；鼠标仍走系统 DnD 并补了异常兜底
+- **触屏画布手势全失效**：`SeatingCanvas` 用 `IsLeftButtonPressed` 判定响应，触摸/手写笔恒为 `false`，点座位、拖座位、空白平移全部被直接 return。现按 `PointerType.Touch/Pen` 放行，单指状态机改为按指针身份跟踪，新增 `OnPointerCaptureLost` 与 `ResetPointerState()`，捕获丢失后不再停滞在拖拽态
+- **双指缩放抽搐 / 比例对不上手指**：两根手指共用一个位置字段，第一根手指一动就覆盖第二根，间距瞬间归零、缩放先掉到 `MinZoom` 再弹回；增量百分比累加还让误差逐帧放大。现两指各记各的位置，缩放改为绝对值映射 `clamp(起点缩放 × 当前间距 / 起点间距, MinZoom, MaxZoom)`，捏合优先接管单指拖拽
+- **会场可被拖出视口**：`PanOffset` 原先无边界，能把会场无限推出可见区域，跨「居中 ↔ 贴边」时还会跳变。现统一经 `ClampPan`（每个方向至少保留 75% 视口可见，会场小于视口时整块保留），并新增 `ResetView` 供缩放百分比按钮一键回到初始视图
+- **文件写入原子化**：会场 / 名单 / 快照写入改为「同目录临时文件 → `File.Move(overwrite: true)` 覆盖」，失败时清理临时文件、目标文件保持原样，避免进程中断留下半截 JSON 阻断后续读取
 
 ## [2.3.1] — 2026-11-15
 
