@@ -169,11 +169,42 @@ if (e.Source is StyledElement src && src.DataContext is SeatDisplayItem)
 if (double.IsNaN(origin.X)) return;  // 哨兵检查，防止默认 (0,0) 触发平移
 ```
 
+## 触摸 / 手写笔的拖拽与双指缩放（2026-11）
+
+触摸设备上系统 DnD 不可用，指针事件语义也与鼠标不同。现行实现分布在 `SeatingCanvas`（画布手势）与 `SeatingArrangementView.axaml.cs`（名单栏拖名字）。
+
+### 触摸拖动未分配学生
+
+- 触摸 / 手写笔**不要**在 `PointerPressed` 里 `await DragDrop.DoDragDropAsync`：触摸指针此时仍被列表捕获，`DragOver` / `Drop` 不会触发，`await` 永不返回，列表停在拖拽态、整页假死（鼠标路径不受影响，Avalonia 会释放鼠标捕获）
+- 改为「选中 + 视图自己跟踪」：按下时选中该学生，在**两棵子树的共同祖先**（视图根，而非列表项 Border）上挂 `PointerMoved` / `PointerReleased` / `PointerCaptureLost`，再 `e.Pointer.Capture(this)`；只挂在列表项上时，指针移出列表区域后事件不会回来
+- 移动超过 `TouchDragThreshold = 8px` 才进入拖拽，画布显示幽灵姓名胶囊（`SeatingCanvas.SetDragGhost`）并高亮目标座位；松手命中空座则落座
+- `OnTouchDragPointerCaptureLost` 兜底清理，捕获被别处抢走也不会卡住
+- 画布长按（`Gestures.Holding`，仅 `HoldingState.Started`）把当前选中的未分配学生放入命中的空座，作为触摸端更稳的替代手势
+
+### 画布单指手势
+
+- 触摸 / 手写笔**没有左键**，`Properties.IsLeftButtonPressed` 恒为 `false`；放行条件是 `e.Pointer.Type is PointerType.Touch or PointerType.Pen`
+- 单指状态机按指针身份（`_activePointer`）跟踪，第二根手指不污染当前手势；重写 `OnPointerCaptureLost` 并配合 `ResetPointerState()`，捕获丢失后不再停滞在拖拽/平移态
+
+### 双指缩放
+
+- 两根 `Touch` 指针**各记各的位置**（`_pinchFirstPosition` / `_pinchSecondPosition`）：共用一个字段时，任一手指移动都会覆盖另一根的位置，间距瞬间归零 → 缩放到头再弹回（抽搐的根因）
+- 缩放用绝对值映射：`clamp(_pinchStartZoom * span / _pinchStartSpan, MinZoom, MaxZoom)`，不做逐帧增量累加（避免误差累积、比例对不上手指距离）
+- 第二根手指按下时捏合优先接管单指拖拽；第三根手指既不重取基线也不参与计算，否则手势被「重启」、间距按错的两根手指算
+
+### 平移边界
+
+- `PanOffset` 统一经 `ClampPan`：每个方向至少保留 75% 视口可见（会场比视口小时整块保留），边界随缩放/窗口尺寸连续变化，不会把会场拖出视野
+- `ResetView(zoom)` 同时重置缩放与平移（点击缩放百分比按钮走这里）
+
 ## 常见坑
 
 | 问题 | 现象 | 原因 | 修复 |
 |------|------|------|------|
 | 拖不动 | 按下拖动无反应 | 使用 `PointerMoved` 启动拖放 | 改用 `PointerPressed` + `DoDragDropAsync` |
+| 触摸拖名字整页假死 | 手指按住名字拖，页面失去响应 | 触摸路径也 `await DoDragDropAsync`，指针被捕获导致 `Drop` 不触发、`await` 永不返回 | 触摸/手写笔改走「选中 + 视图捕获指针自己跟踪」，鼠标仍走系统 DnD |
+| 画布点按/拖动全失效 | 触屏上点座位、拖座位、平移都没反应 | `IsLeftButtonPressed` 在触摸/笔上恒为 `false` | 按 `PointerType.Touch or PointerType.Pen` 放行 |
+| 双指缩放抽搐 | 一捏合缩放先掉到底再弹到顶 | 两根手指共用一个位置字段，间距被覆盖成 0 | 两指分别记位置，缩放按 `起点缩放 × 当前间距 / 起点间距` 计算 |
 | 禁止光标 | 鼠标显示禁止符号 | 目标缺少 `AllowDrop="True"`，或 `e.Handled=true` 过早 + `DragEffects` 保持 `None` | 加 `AllowDrop`，`e.Handled` 移到验证后 |
 | 拖不到垃圾桶 | 拖到垃圾桶上无反应 | 垃圾桶缺少 `AllowDrop="True"` | 加 `AllowDrop` |
 | 拖动时画布乱移 | 座位拖动时画布同时平移 | 平移与座位拖放未隔离（行为时代 `CanvasZoomPan` 误触发） | M5 起由 `SeatingCanvas` 内部手势状态机隔离（历史方案：NaN 哨兵 + `OnPointerMoved` 检查） |
