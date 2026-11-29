@@ -38,6 +38,13 @@
     <Compile Remove="Lang\Resources.Designer.cs" Condition="!Exists('Lang\Resources.Designer.cs')" />
   </ItemGroup>
 
+  <!-- ReactiveUI 27+ 只在 ImplicitUsings=enable 时自动导入绑定命名空间（本项目显式管理 using），
+       故在此显式声明，使 WhenAnyValue / ObservableForProperty 等扩展方法可用。 -->
+  <ItemGroup>
+    <Using Include="ReactiveUI.Binding" />
+    <Using Include="ReactiveUI.Binding.ObservableForProperty" />
+  </ItemGroup>
+
   <ItemGroup>
     <AvaloniaXaml Remove="Models\**" />
     <Compile Remove="Models\**" />
@@ -46,16 +53,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia" Version="12.2.0" />
     <!-- Avalonia.Desktop 由桌面壳（SeatFlow.Desktop）持有 -->
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <!-- B 路线 MVVM：ReactiveUI.Avalonia 12.1.6（依赖 ReactiveUI 25.1.1）。
+    <!-- B 路线 MVVM：ReactiveUI.Avalonia 12.1.9（依赖 ReactiveUI 28）。
          视图层保持普通 UserControl（trim 安全），VM 层使用 ReactiveObject/[Reactive]/ReactiveCommand。 -->
     <PackageReference Include="ReactiveUI.Avalonia" Version="12.1.9" />
     <PackageReference Include="FluentIcons.Avalonia" Version="2.1.345" />

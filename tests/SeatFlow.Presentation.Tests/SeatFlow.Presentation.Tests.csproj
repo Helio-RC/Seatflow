@@ -8,13 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
-    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.1.6" />
-    <PackageReference Include="Avalonia.Skia" Version="12.1.6" />
-    <!-- SkiaSharp 本地资产显式对齐 4.156.1：托管 SkiaSharp 由 Infrastructure 引用 4.156.1，
+    <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.0" />
+    <!-- SkiaSharp 本地资产显式对齐 4.158.0：托管 SkiaSharp 由 Infrastructure 引用 4.158.0，
          缺省时 Linux native 可能解析到不匹配版本，SkiaSharpVersion.CheckNativeLibraryCompatible
          会崩溃；显式引用补齐匹配的本地资产。 -->
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.157.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0" />
     <PackageReference Include="FluentAssertions" Version="8.11.0" />
     <PackageReference Include="NSubstitute" Version="6.2.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
@@ -23,7 +23,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <!-- 注意：Avalonia.Headless.XUnit 12.1.6 按 xunit.v3.extensibility.core 3.2.2 编译，
+    <!-- 注意：Avalonia.Headless.XUnit 12.2.0 按 xunit.v3.extensibility.core 3.2.2 编译，
          与 xunit.v3 4.x 存在 MissingMethodException（TestIntrospectionHelper.GetTestCaseDetails 签名变更）。
          故本测试项目锁定 xunit.v3 3.2.2（其余三个测试项目为 4.0.3；各 csproj 独立管理版本）。
          2026-11 以 4.0.2 复验：202 个用例中 112 个在发现阶段失败，仍不可升级。
