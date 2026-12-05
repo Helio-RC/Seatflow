@@ -4,10 +4,12 @@
 
 ## [Unreleased]
 
-## [2.4.1] — 2026-11-29
+## [2.4.1] — 2026-12-05
 
 ### Changed
 - **画布手势代码拆分**：`SeatingCanvas` 的指针状态机、双指缩放与捕获丢失兜底移到 `SeatingCanvas.Gestures.cs`；阈值判定收敛到 `PointerGesture.ExceedsThreshold`，绘制 / 几何命中 / 布局仍留在主文件（行为不变）
+- **依赖升级（累计自 2.4.0）**：Avalonia 12.2.0 → 12.2.1（Desktop / Browser / Themes.Fluent / Fonts.Inter / Headless / Headless.XUnit / Skia；上游修掉触摸/手写笔下 `Tapped` 在 `DoubleTapped` 之后重复触发、Windows 触摸/手写笔拖放不工作、Wayland 触摸事件带尾帧三项与触屏交互直接相关的问题）、Serilog 4.4.1 → 4.4.2、Serilog.Extensions.Logging 11.0.0 → 11.0.1、Serilog.Sinks.File 7.0.0 → 8.0.0（`Fatal` 事件立即刷盘；周期刷盘与 Sink 释放并发时不再抛 `ObjectDisposedException`）、SkiaSharp 与 `SkiaSharp.NativeAssets.Linux` 4.158.0 → 4.159.0（托管与本地资产必须同版本，否则 Linux 上 `SkiaSharpVersion.CheckNativeLibraryCompatible` 崩溃）、xunit.v3 4.0.3 → 4.0.4、xunit.runner.visualstudio 4.0.1 → 4.0.2。`SeatFlow.Presentation.Tests` 继续锁定 xunit.v3 3.2.2（Avalonia.Headless.XUnit 12.2.1 仍按 `xunit.v3.extensibility.core` 3.2.2 编译，4.0.x 会 `MissingMethodException`）；本项目走 Microsoft.Testing.Platform，不受 xunit 4.0.3 起的「结果 JSON 上报可能丢用例」缺陷影响，但仍一并升到修复版
+- **依赖盘点结论（其余均为最新，本次未动）**：ReactiveUI.Avalonia 12.1.9（NuGet 上的 `14.7.1` 已 unlisted 且是 Avalonia 11 / ReactiveUI 19 时代的历史包，勿升）、CommunityToolkit.Mvvm 8.4.2、AvaloniaUI.DiagnosticsSupport 2.2.3、EPPlus 8.7.3、QuestPDF 2026.9.2、CsvHelper 34.1.0、Markdig 1.6.0、OpenTelemetry 1.21.0、FluentIcons.Avalonia 2.1.345、System.Linq.Async 7.0.1、Serilog.Enrichers.Thread 4.0.0、Microsoft.Extensions.* 11.0.0、Microsoft.NET.Test.Sdk 18.12.0、NSubstitute 6.2.0、FluentAssertions 8.11.0、Velopack 1.2.161（1.3.x 仍是预发布）、avdt 2.2.3、run-script 0.6.0
 
 ### Fixed
 - **触摸拖动 8px 阈值失效**：按下点取 Border 坐标、移动点取视图坐标，差值恒含列表项偏移，任何微小抖动都会启动拖拽；两处统一为视图坐标
