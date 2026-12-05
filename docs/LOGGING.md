@@ -280,8 +280,8 @@ _logger.LogDebug(ex, "文件对话框取消或异常");
 | NuGet 包 | 用途 |
 |----------|------|
 | `Serilog` 4.x | 核心日志库 |
-| `Serilog.Extensions.Logging` 10.x | `ILogger<T>` 到 Serilog 的桥接 |
-| `Serilog.Sinks.File` 7.x | 文件 Sink |
+| `Serilog.Extensions.Logging` 11.x | `ILogger<T>` 到 Serilog 的桥接 |
+| `Serilog.Sinks.File` 8.x | 文件 Sink |
 | `Serilog.Enrichers.Thread` 4.x | 提供 `ThreadId` 属性（Debug 模式输出） |
 
 ## 常见问题
