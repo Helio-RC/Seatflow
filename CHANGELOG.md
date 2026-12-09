@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Added
+- **Web 端支持 PWA（可安装 + 离线启动）**：新增 `wwwroot/manifest.webmanifest`（`display: standalone`、相对 `start_url`/`scope`、中英名称与四档图标）与根作用域 `wwwroot/sw.js`。入口文件（`index.html` / `dotnet.js` / `blazor.boot.json` / 卫星资源）走 network-first，带 10 位内容指纹的 `_framework` 资源走 cache-first，导航断网回退缓存的 `index.html`，因此首次访问后断网也能启动并完整使用（数据本就在 IndexedDB）。版本一致性按 `boot.json` 的 SHA-256 判定，摘要变化即清空资源缓存，避免新旧混用与逐版堆积约 18 MB。更新为静默方式（`skipWaiting`，下次启动生效），不打断会话。图标由 `Assets/SF_icon_mini_background.png` 派生（192/512/maskable-512/apple-touch-180）；`index.html` 补充 manifest、明暗 `theme-color`、`apple-*` 与 `mobile-web-app-capable` 元信息。`Program.cs` 关闭 Avalonia 自带的 `avalonia-sw.js`（与 PWA SW 抢同一根作用域，且 SeatFlow 的保存走 `js/files.js`）
+
 ## [2.4.1] — 2026-12-05
 
 ### Changed

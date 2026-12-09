@@ -94,6 +94,45 @@ cd scripts/build
   | 切换后仍是旧版 | KV 传播中，等待约 2 分钟后重试 |
   | `.wasm` 返回 `application/octet-stream` | 请求未经过 Worker（检查 `X-Served-By`） |
 
+## PWA 与离线缓存
+
+Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后以独立窗口（`display: standalone`）运行，
+**首次访问后断网仍能启动**（数据本就在 IndexedDB 里，不依赖网络）。
+
+| 文件 | 作用 |
+|---|---|
+| `wwwroot/manifest.webmanifest` | 名称、图标、`display: standalone`、`start_url`/`scope` = `./`（相对路径，子路径部署同样成立） |
+| `wwwroot/sw.js` | Service Worker，作用域 = 脚本所在目录 |
+| `wwwroot/icons/*.png` | 192 / 512 / maskable-512 / apple-touch-180（由 `Assets/SF_icon_mini_background.png` 派生） |
+| `main.js` | `window.load` 后注册 `./sw.js`；注册失败只 warn，不影响启动 |
+
+请求分流（只处理同源 GET，跨源与 Range 请求完全放行）：
+
+| 请求 | 策略 |
+|---|---|
+| 导航（`mode === 'navigate'`） | network-first，失败回退缓存的 `index.html` |
+| 入口：`index.html`、`app.css`、`main.js`、`manifest.webmanifest`、`sw.js`、`_framework/dotnet.js`、`_framework/blazor.boot.json`、`_framework/en-US/**`、`_content/**` | network-first（这些不带内容指纹，cache-first 会把用户钉在旧运行时） |
+| 带指纹资源：文件名匹配 `\.[a-z0-9]{10}\.(wasm\|js)$` | cache-first（同名即同内容） |
+| 其它同源静态（图标、字体等） | 先回缓存、后台更新 |
+
+缓存名固定为 `sf-shell-v1` / `sf-assets-v1`，`activate` 时删除其它名字的缓存。
+版本一致性：每次导航后取 `_framework/blazor.boot.json` 的 SHA-256，与缓存里的摘要比对，
+**变化就清空 `sf-assets-v1`**——新版本的资源 URL 本来就不同，清掉可以避免新旧混用与逐版堆积 ~18 MB。
+更新是静默的（`skipWaiting` + 立即接管），不打断当前会话，用户下次打开即新版本。
+
+> **Avalonia 自带 SW 必须关闭**：`BrowserPlatformOptions.RegisterAvaloniaServiceWorker = false`
+> （`Program.cs`）。`avalonia-sw.js` 只服务于「流式保存」回退，而 SeatFlow 的保存走自写的
+> `js/files.js`（Blob + `<a download>`），用不到；两者都以站点根为 scope，同时注册会互相顶掉。
+
+排障：
+
+| 现象 | 先查什么 |
+|---|---|
+| 装不上 / 无安装入口 | manifest 是否可解析（DevTools → Application → Manifest）；三个图标是否 200；页面是否 HTTPS |
+| 更新后仍是旧版 | `_framework/blazor.boot.json` 是否被中间层缓存（应为 no-cache）；DevTools → Application → Service Workers 点 Update |
+| 离线白屏 | Application → Cache Storage 是否只剩 shell（说明资产没缓存成功）；Network 面板看 `_framework/**` 是否 `(ServiceWorker)` |
+| 保存/下载异常 | SW 是否拦截了不该拦的请求（跨源、Range 必须放行）；`avalonia-sw.js` 是否被意外重新注册 |
+
 ## 平台差异（Web vs 桌面）
 
 | 能力 | 桌面 | Web |

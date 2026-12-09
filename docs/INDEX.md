@@ -49,9 +49,11 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 └── docs/superpowers/
     ├── specs/                ← 设计文档（YYYY-MM-DD-<topic>-design.md，头脑风暴产出，先于实现）
     │   ├── 2026-11-08-api-base-migration-design.md
-    │   └── 2026-11-28-xlsx-workspace-recovery-design.md ← 从导出的 xlsx 恢复工作区（载荷/三步导入/落盘规则）
+    │   ├── 2026-11-28-xlsx-workspace-recovery-design.md ← 从导出的 xlsx 恢复工作区（载荷/三步导入/落盘规则）
+    │   └── 2026-12-09-web-pwa-design.md ← Web 端 PWA（manifest/图标/SW 缓存策略/版本清理/Avalonia SW 取舍）
     └── plans/                ← 实施计划（YYYY-MM-DD-<topic>.md，spec 之后、编码之前）
-        └── 2026-11-28-xlsx-workspace-recovery.md
+        ├── 2026-11-28-xlsx-workspace-recovery.md
+        └── 2026-12-09-web-pwa.md
 ```
 
 ## 文档职责与联动规则
@@ -160,6 +162,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 | 修改快照/完整性检测逻辑 | AGENTS.md（快照完整性检测/轮转/嵌入）、ARCHITECTURE.md（5.3 节） |
 | 修改构建/测试流程 | AGENTS.md、CONTRIBUTING.md、README.md |
 | 修改 Web/WASM 双壳、存储抽象或浏览器平台实现 | docs/WebDeployment.md、ARCHITECTURE.md（6.4 节）、AGENTS.md（Web/WASM 双壳）、README.md |
+| 修改 Web 端 PWA（manifest / sw.js / 图标 / 离线缓存） | docs/WebDeployment.md（「PWA 与离线缓存」）、AGENTS.md（双壳段 PWA 摘要）、CHANGELOG.md |
 | 修改页面生命周期/横切服务/外壳 IA（M0–M6 重构） | docs/UI_REFACTOR.md、ADR-014、AGENTS.md、Design_Spec.md |
 | 修改响应式断点/手机档布局/外壳导航（M7） | ADR-015、docs/UI_REFACTOR.md、docs/presentation/Design_Spec.md、AGENTS.md、docs/WebDeployment.md（Web 行为） |
 | 推进开发阶段 | README.md（状态表）、Phases.md |
