@@ -8,6 +8,16 @@
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/x-icon" href="./favicon.ico" />
     <link rel="stylesheet" href="./app.css" />
+    <!-- PWA：安装为独立应用（manifest + 根作用域 Service Worker，见 ./sw.js） -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <!-- 主题色取「方格纸」令牌：浅 #f2f4f6 / 深 #0b1020（与 app.css 一致） -->
+    <meta name="theme-color" content="#f2f4f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <!-- iOS：添加到主屏幕后以独立窗口启动；图标走 apple-touch-icon（iOS 不支持 maskable） -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SeatFlow" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
 </head>
 
 <body>
