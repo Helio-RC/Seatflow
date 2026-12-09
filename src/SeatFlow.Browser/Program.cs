@@ -128,12 +128,12 @@ internal sealed class Program
                 ]
             })
             .LogToTrace()
-            .StartBrowserAppAsync("out");
+            // PWA：站点根作用域交给 wwwroot/sw.js。Avalonia 12.2.1 的 RegisterAvaloniaServiceWorker
+            // 默认即为 false，这里显式钉死，防止升级后默认值变化让 avalonia-sw.js（仅流式保存回退）
+            // 抢走同一 scope。选项必须从这个重载传：AppBuilder.With(...) 会替换 PreSetupBrowser
+            // 准备好的实例，连带丢掉它设置的 FrameworkAssetPathResolver。
+            .StartBrowserAppAsync("out", new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false });
 
     public static AppBuilder BuildAvaloniaApp(IServiceProvider services)
-        => AppBuilder.Configure(() => new App(services, isFirstInstance: true))
-            // PWA：站点根作用域交给 wwwroot/sw.js。Avalonia 自带的 avalonia-sw.js 只做
-            // 「流式保存」回退，SeatFlow 的保存走 js/files.js（Blob + <a download>）用不到它；
-            // 两者都以站点根为 scope，同时注册会互相顶掉，导致离线缓存时有时无。
-            .With(new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false });
+        => AppBuilder.Configure(() => new App(services, isFirstInstance: true));
 }

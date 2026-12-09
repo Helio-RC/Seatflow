@@ -1,7 +1,7 @@
 # Web 端 PWA（可安装 + 离线启动）设计
 
 - 日期：2026-12-09
-- 状态：待实施
+- 状态：已实施（2026-12-09；与本文件的差异见文末「实施期修正」）
 - 范围：`src/SeatFlow.Browser`（WASM 静态站），不改桌面端
 
 ## 意图与原因
@@ -208,3 +208,20 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localh
 - 图标生成的具体采样方式（渐变底色取值）与 PNG 压缩质量。
 - 预缓存清单是否把 `favicon.ico` / `icon.webp` 一起放进 shell（体积 < 20 KB，倾向放）。
 - `sf-shell` 版本号后缀（`v1`）是否需要人工随 SW 逻辑变更递增——SW 脚本字节变化本身就会触发更新，故仅在缓存策略变更时递增。
+
+## 实施期修正（评审 + E2E 后）
+
+1. **「首次访问后断网可启动」需要页面回填**：SW 只能拦截它接管之后的请求，`_framework/dotnet.js`
+   与首批运行时资源在注册前就已下载，单靠 install 预缓存不够。实现上 `sw.js` 的 `SHELL_ASSETS`
+   补入 `./_framework/dotnet.js`，并由 `main.js` 的 `startOfflineWarmup()` 在启动后把
+   `performance` 里的实际资源增量 `postMessage` 给 SW（`sf:precache`），SW 用 `no-cache` 回源补齐。
+2. **版本清理改为「下一次导航开始时」**：原设计在导航响应后立刻删 `sf-assets-v1`，与正在写入的
+   新一代条目竞态。现改为先打 `./__sf/purge-pending` 标记，下次导航开头才清。
+3. **Avalonia SW 的关闭方式**：`AppBuilder.With(new BrowserPlatformOptions{...})` 会替换浏览器
+   初始化准备好的选项实例（丢掉 `FrameworkAssetPathResolver`），改用
+   `StartBrowserAppAsync("out", new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false })`。
+   12.2.1 该默认值本就是 `false`，显式写出只为防止升级后默认值变化。
+4. **分流判定顺序**：指纹判定提到入口判定之前（卫星资源也带指纹），`FINGERPRINTED` 增加 `dat`
+   （`icudt_*.dat` 同样带指纹）。
+5. **加载失败可见性**：`index.html` 增加 15s 兜底（一直无进度回调则切错误态），避免早期失败永久卡在 0%。
+6. **缓存写入 best-effort**：所有 `cache.put` 包 `try/catch`，写缓存失败不改写已成功的网络响应。

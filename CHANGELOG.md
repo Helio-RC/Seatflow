@@ -5,7 +5,7 @@
 ## [Unreleased]
 
 ### Added
-- **Web 端支持 PWA（可安装 + 离线启动）**：新增 `wwwroot/manifest.webmanifest`（`display: standalone`、相对 `start_url`/`scope`、中英名称与四档图标）与根作用域 `wwwroot/sw.js`。入口文件（`index.html` / `dotnet.js` / 卫星资源）走 network-first，带 10 位内容指纹的 `_framework` 资源走 cache-first，导航断网回退缓存的 `index.html`，因此首次访问后断网也能启动并完整使用（数据本就在 IndexedDB）。版本一致性按版本清单（本项目在 `_framework/dotnet.js`）的 SHA-256 判定，摘要变化即清空资源缓存，避免新旧混用与逐版堆积约 18 MB。更新为静默方式（`skipWaiting`，下次启动生效），不打断会话。图标由 `Assets/SF_icon_mini_background.png` 派生（192/512/maskable-512/apple-touch-180）；`index.html` 补充 manifest、明暗 `theme-color`、`apple-*` 与 `mobile-web-app-capable` 元信息。`Program.cs` 关闭 Avalonia 自带的 `avalonia-sw.js`（与 PWA SW 抢同一根作用域，且 SeatFlow 的保存走 `js/files.js`）
+- **Web 端支持 PWA（可安装 + 离线启动）**：新增 `wwwroot/manifest.webmanifest`（`display: standalone`、相对 `start_url`/`scope`、中英名称与四档图标）与根作用域 `wwwroot/sw.js`。入口文件（`index.html` / `dotnet.js`）走 network-first，带 10 位内容指纹的 `_framework` 资源（含卫星资源、`icudt_*.dat`）走 cache-first，导航断网回退缓存的 `index.html`；首次在线访问后 `main.js` 会把本次实际加载过的资源回填给 SW（SW 只能拦截接管后的请求，`dotnet.js` 与首批运行时资源在注册前就已取回），因此断网也能启动并完整使用（数据本就在 IndexedDB）。版本一致性按版本清单（本项目在 `_framework/dotnet.js`）的 SHA-256 判定，摘要变化在下一次导航开始时清空资源缓存，避免新旧混用与逐版堆积约 18 MB。启动页新增 15s 兜底：模块或运行时资源彻底加载失败时切到错误态，不再永远停在 0%。更新为静默方式（`skipWaiting`，下次启动生效），不打断会话。图标由 `Assets/SF_icon_mini_background.png` 派生（192/512/maskable-512/apple-touch-180）；`index.html` 补充 manifest、明暗 `theme-color`、`apple-*` 与 `mobile-web-app-capable` 元信息。`Program.cs` 通过 `StartBrowserAppAsync` 的 options 显式关闭 Avalonia 自带的 `avalonia-sw.js`（12.2.1 默认即 false；SeatFlow 的保存走 `js/files.js`，不需要它的流式下载回退）
 
 ## [2.4.1] — 2026-12-05
 

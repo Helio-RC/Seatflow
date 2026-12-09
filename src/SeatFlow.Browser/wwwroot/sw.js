@@ -1,26 +1,43 @@
 // SeatFlow PWA Service Worker（站点根作用域，classic script，随 wwwroot 发布）
 //
-// 目标：安装为独立应用；首次访问后断网仍能启动（数据本就在 IndexedDB）。
+// 目标：安装为独立应用；装过一次之后断网仍能启动（数据本就在 IndexedDB）。
 //
 // 分流原则（与服务端的缓存策略互补：Worker 对内容哈希文件给 immutable，对入口给 no-cache）：
 //   导航            → 网络优先，失败回退缓存的 index.html
-//   入口文件        → 网络优先（index.html / dotnet.js / boot.json / 卫星资源不带指纹，cache-first 会把人钉在旧版本）
-//   带指纹的 _framework 资源 → 缓存优先（文件名含 10 位内容指纹，同名即同内容；卫星资源同样适用）
+//   入口文件        → 网络优先（index.html / dotnet.js 等不带指纹，cache-first 会把人钉在旧版本）
+//   带指纹的 _framework 资源 → 缓存优先（文件名含 10 位内容指纹，同名即同内容）
 //   其它同源静态    → 先回缓存、后台更新
 //
-// 版本一致性：每次导航后取 dotnet.js（内嵌资源清单+哈希）的 SHA-256，与缓存里的摘要比对；
-// 变了就清空资产缓存，避免新旧资源混用（也避免每发布一版就多占 18 MB）。
+// 分流判定表（按 Release 产物核对过；回归时照这张表检查）：
+//   Avalonia.Base.2yk57afi7e.wasm          → 指纹资源（cache-first）
+//   dotnet.native.6ilbvndvcf.js            → 指纹资源
+//   dotnet.runtime.v2rwe8u38b.js           → 指纹资源
+//   en-US/…resources.jpyogxnxkr.wasm       → 指纹资源（卫星资源同样带指纹）
+//   icudt_CJK.tjcz0u77k5.dat               → 指纹资源
+//   _framework/dotnet.js                   → 入口（network-first，版本清单内嵌于此）
+//   index.html / main.js / app.css         → 入口
+//   _content/Avalonia.Browser/avalonia.js  → 入口（无指纹）
+//
+// 「装过一次就能离线开」靠两步合起来保证：
+//   1) install 预缓存 shell（含版本清单 _framework/dotnet.js）；
+//   2) 页面启动后把本次真正加载过的资源 postMessage 给本 SW 回填（见 main.js 的 startOfflineWarmup）——
+//      SW 只能拦截它接管之后的请求，首批运行时资源在注册前就已取回，只靠 install 会缺。
+//
+// 版本一致性：每次导航后取版本清单的 SHA-256，与缓存的摘要比对；
+// 变了就在**下一次导航开始时**清空资产缓存（不在页面加载中途删，避免抹掉新一代条目）。
 
 const SHELL_CACHE = 'sf-shell-v1';
 const ASSET_CACHE = 'sf-assets-v1';
-// 版本判据：优先取独立的 boot 配置（部分发布模式会单独输出），本项目实际产物是
-// .NET 10 独立 WASM——资源清单与哈希内嵌在 _framework/dotnet.js 里，没有 blazor.boot.json。
+const PURGE_FLAG_KEY = './__sf/purge-pending';
+const BOOT_HASH_KEY = './__sf/boot-hash';
+
+// 版本判据：本项目产物是 .NET 10 独立 WASM——资源清单与哈希内嵌在 _framework/dotnet.js，
+// 没有 blazor.boot.json；后两个候选只是兼容其它发布布局的兜底。
 const VERSION_PROBES = [
+    './_framework/dotnet.js',
     './_framework/dotnet.boot.js',
     './_framework/blazor.boot.json',
-    './_framework/dotnet.js',
 ];
-const BOOT_HASH_KEY = new URL('./__sf/boot-hash', self.location).href;
 
 // 预缓存清单：启动页 + 入口脚本 + 图标（体积合计约 0.5 MB）
 const SHELL_ASSETS = [
@@ -38,6 +55,9 @@ const SHELL_ASSETS = [
     './icons/icon-512.png',
     './icons/icon-maskable-512.png',
     './icons/apple-touch-icon.png',
+    // 版本清单与运行时入口：不带指纹，必须在 install 时就落到缓存，
+    // 否则「首次在线访问后立刻断网」的第二次启动会卡在模块导入失败。
+    './_framework/dotnet.js',
 ];
 
 // 入口文件按路径后缀判定（用后缀而非绝对路径，子路径部署同样成立）
@@ -51,11 +71,12 @@ const ENTRY_SUFFIXES = [
     '/_framework/dotnet.boot.js',
     '/_framework/blazor.boot.json',
 ];
-// 卫星资源与静态 Web 资产不带指纹，走网络优先
+// 兜底：卫星资源/静态 Web 资产若某天不再带指纹，也按「入口」走网络优先。
+// （当前产物里它们是带指纹的，会先命中下面的指纹判定。）
 const ENTRY_DIR_MARKERS = ['/_framework/en-US/', '/_content/'];
 
-// .NET WASM 发布产物形如 Avalonia.Base.2yk57afi7e.wasm / dotnet.runtime.v2rwe8u38b.js
-const FINGERPRINTED = /\/[^/]+\.[a-z0-9]{10}\.(?:wasm|js)$/;
+// .NET WASM 发布产物形如 Avalonia.Base.2yk57afi7e.wasm / dotnet.runtime.v2rwe8u38b.js / icudt_CJK.tjcz0u77k5.dat
+const FINGERPRINTED = /\/[^/]+\.[a-z0-9]{10}\.(?:wasm|js|dat)$/;
 
 const isEntry = (pathname) =>
     ENTRY_SUFFIXES.some((suffix) => pathname.endsWith(suffix)) ||
@@ -79,15 +100,47 @@ self.addEventListener('install', (event) => {
     })());
 });
 
-// ── 激活：清掉旧版本的缓存，接管未受控的页面 ────────────────────────────────
+// ── 激活：清掉本 SW 的旧版本缓存，接管未受控的页面 ──────────────────────────
 self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const keep = new Set([SHELL_CACHE, ASSET_CACHE]);
         const names = await caches.keys();
-        await Promise.all(names.filter((name) => !keep.has(name)).map((name) => caches.delete(name)));
+        // 只动本 SW 命名的缓存（sf-*），别碰同源上其它 Service Worker 的缓存
+        await Promise.all(names
+            .filter((name) => name.startsWith('sf-') && !keep.has(name))
+            .map((name) => caches.delete(name)));
         await self.clients.claim();
     })());
 });
+
+// ── 页面启动后的离线预热：把本次实际加载过的资源回填进缓存 ───────────────────
+self.addEventListener('message', (event) => {
+    const data = event.data;
+    if (!data || data.type !== 'sf:precache' || !Array.isArray(data.urls)) return;
+    event.waitUntil(warmupCache(data.urls));
+});
+
+async function warmupCache(urls) {
+    const cache = await caches.open(ASSET_CACHE);
+    const scope = self.registration.scope;
+    for (const raw of urls.slice(0, 2000)) {
+        let url;
+        try {
+            url = new URL(raw);
+        } catch (err) {
+            continue;
+        }
+        if (url.origin !== self.location.origin || !url.href.startsWith(scope)) continue;
+        try {
+            if (await cache.match(url.href)) continue;
+            // no-cache：走 HTTP 缓存重校验，通常命中 304，不会重下 18 MB
+            const response = await fetch(url.href, { cache: 'no-cache' });
+            if (response.ok) await cache.put(url.href, response.clone());
+        } catch (err) {
+            // 单条失败（配额、网络抖动）不影响其余资源
+        }
+    }
+}
 
 // ── 请求分流 ────────────────────────────────────────────────────────────────
 self.addEventListener('fetch', (event) => {
@@ -113,12 +166,20 @@ self.addEventListener('fetch', (event) => {
 // 导航：网络优先（始终拿最新的 index.html），断网回退缓存
 async function handleNavigate(event) {
     const request = event.request;
+
+    // 上一轮导航检测到新版本时只打了标记，这里（新页面还没开始请求资源）才真正清缓存
+    await runPendingPurge();
+
     try {
         const response = await fetch(request);
         if (response && response.ok) {
-            const cache = await caches.open(SHELL_CACHE);
-            // 固定以 ./index.html 为键：站内可能带查询串导航，缓存键必须稳定
-            await cache.put('./index.html', response.clone());
+            try {
+                const cache = await caches.open(SHELL_CACHE);
+                // 固定以 ./index.html 为键：站内可能带查询串导航，缓存键必须稳定
+                await cache.put('./index.html', response.clone());
+            } catch (err) {
+                console.warn('SeatFlow SW: 缓存 index.html 失败', err);
+            }
             event.waitUntil(syncRuntimeVersion());
         }
         return response;
@@ -133,8 +194,13 @@ async function networkFirst(request, cacheName) {
     try {
         const response = await fetch(request);
         if (response && response.ok) {
-            const cache = await caches.open(cacheName);
-            await cache.put(request, response.clone());
+            // 缓存记账是尽力而为：写缓存失败不能把已经拿到的响应变成失败
+            try {
+                const cache = await caches.open(cacheName);
+                await cache.put(request, response.clone());
+            } catch (err) {
+                console.warn(`SeatFlow SW: 缓存 ${request.url} 失败`, err);
+            }
         }
         return response;
     } catch (err) {
@@ -150,19 +216,30 @@ async function cacheFirst(request, cacheName) {
 
     const response = await fetch(request);
     if (response && response.ok) {
-        const cache = await caches.open(cacheName);
-        await cache.put(request, response.clone());
+        try {
+            const cache = await caches.open(cacheName);
+            await cache.put(request, response.clone());
+        } catch (err) {
+            console.warn(`SeatFlow SW: 缓存 ${request.url} 失败`, err);
+        }
     }
     return response;
 }
 
 async function staleWhileRevalidate(event, request) {
-    const cache = await caches.open(ASSET_CACHE);
-    const cached = await cache.match(request);
+    // 查全部缓存：install 预缓存的图标在 SHELL_CACHE 里，不能只看 ASSET_CACHE
+    const cached = await caches.match(request);
 
     const network = fetch(request)
         .then(async (response) => {
-            if (response && response.ok) await cache.put(request, response.clone());
+            if (response && response.ok) {
+                try {
+                    const cache = await caches.open(ASSET_CACHE);
+                    await cache.put(request, response.clone());
+                } catch (err) {
+                    console.warn(`SeatFlow SW: 缓存 ${request.url} 失败`, err);
+                }
+            }
             return response;
         })
         .catch(() => null);
@@ -178,7 +255,7 @@ async function staleWhileRevalidate(event, request) {
     throw new Error(`SeatFlow SW: 离线且无缓存 ${request.url}`);
 }
 
-// ── 版本一致性：dotnet.js（资源清单+哈希）摘要变化 ⇒ 清空资产缓存 ───────────
+// ── 版本一致性：版本清单摘要变化 ⇒ 下一次导航时清空资产缓存 ─────────────────
 async function sha256Hex(buffer) {
     const digest = await crypto.subtle.digest('SHA-256', buffer);
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -207,9 +284,8 @@ async function syncRuntimeVersion() {
         const previous = stored ? (await stored.text()).trim() : '';
 
         if (previous && previous !== hash) {
-            // 新版本发布：旧指纹资源不会再被请求，直接清掉（下次打开重新按需下载）
-            await caches.delete(ASSET_CACHE);
-            console.info('SeatFlow SW: 检测到新版本，已清空资源缓存');
+            // 新版本发布：打标记，下一次导航开始时清理（此刻页面正在写入新一代条目，不能删）
+            await cache.put(PURGE_FLAG_KEY, new Response(hash));
         }
         if (previous !== hash) {
             await cache.put(BOOT_HASH_KEY, new Response(hash));
@@ -217,5 +293,18 @@ async function syncRuntimeVersion() {
     } catch (err) {
         // 离线或摘要不可用：保持现有缓存不动
         console.warn('SeatFlow SW: 版本比对跳过', err);
+    }
+}
+
+async function runPendingPurge() {
+    try {
+        const cache = await caches.open(SHELL_CACHE);
+        const flag = await cache.match(PURGE_FLAG_KEY);
+        if (!flag) return;
+        await caches.delete(ASSET_CACHE);
+        await cache.delete(PURGE_FLAG_KEY);
+        console.info('SeatFlow SW: 已清理上一代资源缓存');
+    } catch (err) {
+        console.warn('SeatFlow SW: 清理旧缓存失败', err);
     }
 }
