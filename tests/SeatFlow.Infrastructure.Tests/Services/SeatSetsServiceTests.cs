@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using SeatFlow.Core.Interfaces;
 using SeatFlow.Core.Models.SeatSets;
 using SeatFlow.Infrastructure.Services;
+using SeatFlow.Infrastructure.Storage;
 
 namespace SeatFlow.Infrastructure.Tests.Services;
 
@@ -399,6 +400,101 @@ public class SeatSetsServiceTests : IDisposable
         // Assert
         validation.IsValid.Should().BeFalse();
         validation.ValidationErrors.Should().Contain(e => e.Contains(".."));
+    }
+
+    /// <summary>
+    /// store 模式（桌面/浏览器实际注册方式）导出时，归档键必须是「数据目录相对路径」，
+    /// 不能把「Venues」类别前缀拼两次（否则导入会落到 Venues/Venues/ 下，应用扫不到）。
+    /// </summary>
+    [Fact]
+    public async Task Export_StoreMode_UsesDataRootRelativeKeys()
+    {
+        await CreateMockDataAsync();
+        await CreateMockSnapshotAsync();
+
+        var service = new SeatSetsService(new FileSystemDataStore(_dataPath));
+        var exportPath = Path.Combine(_tempRoot, "store-mode.seatsets");
+
+        var exportedCount = await service.ExportAsync(exportPath, AllCategories(), TestContext.Current.CancellationToken);
+        exportedCount.Should().BeGreaterThan(0);
+
+        var archive = await ReadArchiveAsync(exportPath);
+
+        archive!.Chunks[SeatSetsConstants.CategoryVenues].Files.Keys
+            .Should().BeEquivalentTo(["Venues/venue-001.venue.json"], "会场键应为数据目录相对路径");
+        archive.Chunks[SeatSetsConstants.CategoryRosters].Files.Keys
+            .Should().BeEquivalentTo(["Rosters/roster-001.roster.json"], "名单键应为数据目录相对路径");
+        archive.Chunks[SeatSetsConstants.CategoryStrategyConfig].Files.Keys
+            .Should().BeEquivalentTo(["StrategyConfig/FixedSeat.config.json"], "策略配置键应为数据目录相对路径");
+        archive.Chunks[SeatSetsConstants.CategorySnapshots].Files.Keys
+            .Should().ContainSingle()
+            .Which.Should().Be("Assignments/venue-001/20260101/snap-001.json", "快照键应保留 Assignments/ 下的相对层级");
+    }
+
+    /// <summary>
+    /// store 模式导出的包导入到另一个空数据目录后，文件必须落在仓储会扫描的位置
+    /// （换电脑/新装/OOBE 自动导入都走这条路径）。
+    /// </summary>
+    [Fact]
+    public async Task ExportAndImport_StoreMode_RestoresIntoDataDirectoryRoot()
+    {
+        await CreateMockDataAsync();
+        await CreateMockSnapshotAsync();
+
+        var exportPath = Path.Combine(_tempRoot, "store-mode.seatsets");
+        var exporter = new SeatSetsService(new FileSystemDataStore(_dataPath));
+        await exporter.ExportAsync(exportPath, AllCategories(), TestContext.Current.CancellationToken);
+
+        // 全新的数据目录（模拟新电脑）
+        var freshDataPath = Path.Combine(_tempRoot, "FreshAppData");
+        Directory.CreateDirectory(freshDataPath);
+        var importer = new SeatSetsService(new FileSystemDataStore(freshDataPath));
+
+        var result = await importer.ImportAsync(exportPath, AllCategories(), ct: TestContext.Current.CancellationToken);
+
+        result.Success.Should().BeTrue($"导入应成功: {string.Join("; ", result.Errors)}");
+        File.Exists(Path.Combine(freshDataPath, "AppSettings.json")).Should().BeTrue();
+        File.Exists(Path.Combine(freshDataPath, "Venues", "venue-001.venue.json")).Should().BeTrue("会场应落在 Venues/ 下");
+        File.Exists(Path.Combine(freshDataPath, "Rosters", "roster-001.roster.json")).Should().BeTrue("名单应落在 Rosters/ 下");
+        File.Exists(Path.Combine(freshDataPath, "StrategyConfig", "FixedSeat.config.json")).Should().BeTrue("策略配置应落在 StrategyConfig/ 下");
+        File.Exists(Path.Combine(freshDataPath, "Assignments", "venue-001", "20260101", "snap-001.json")).Should().BeTrue("快照应落在 Assignments/{venue}/{date}/ 下");
+
+        Directory.Exists(Path.Combine(freshDataPath, "Venues", "Venues")).Should().BeFalse("不应出现重复类别目录");
+        Directory.Exists(Path.Combine(freshDataPath, "Assignments", "Assignments")).Should().BeFalse("不应出现重复类别目录");
+    }
+
+    private static SeatSetsExportSelection AllCategories() => new()
+    {
+        IncludeAppSettings = true,
+        IncludeVenues = true,
+        IncludeRosters = true,
+        IncludeSnapshots = true,
+        IncludeStrategyConfig = true
+    };
+
+    private async Task CreateMockSnapshotAsync()
+    {
+        var dateDir = Path.Combine(_dataPath, "Assignments", "venue-001", "20260101");
+        Directory.CreateDirectory(dateDir);
+        var snapshot = new
+        {
+            version = "1.0",
+            id = "snap-001",
+            createdAt = "2026-01-01T08:00:00+08:00",
+            description = "测试快照",
+            layoutId = "venue-001",
+            datasetId = "roster-001",
+            seatAssignments = new Dictionary<string, string>(),
+            metadata = new Dictionary<string, object>()
+        };
+        await File.WriteAllTextAsync(Path.Combine(dateDir, "snap-001.json"),
+            JsonSerializer.Serialize(snapshot, JsonOptions.WriteIndentedCamelCase));
+    }
+
+    private async Task<SeatSetsArchive?> ReadArchiveAsync(string path)
+    {
+        var json = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        return JsonSerializer.Deserialize<SeatSetsArchive>(json, JsonOptions.CaseInsensitiveRead);
     }
 
     // 暴露 ComputeChunkHash 用于测试

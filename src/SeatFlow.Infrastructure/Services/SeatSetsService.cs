@@ -694,7 +694,9 @@ public class SeatSetsService : ISeatSetsService
                 using var doc = JsonDocument.Parse(json);
                 var chunk = GetOrCreateChunk(archive, category);
 
-                chunk.Files[$"{relativePrefix}/{fileRel}"] = doc.RootElement.Clone();
+                // 路径模式：fileRel 已是目录内相对名；store 模式：fileRel 是存储根相对路径（含类别前缀），
+                // 必须先剥掉目录前缀，否则归档键会变成 Venues/Venues/xxx。
+                chunk.Files[$"{relativePrefix}/{ToArchiveRelativePath(fileRel, directoryRel)}"] = doc.RootElement.Clone();
                 count++;
             }
             catch (Exception ex)
@@ -732,8 +734,9 @@ public class SeatSetsService : ISeatSetsService
                     using var doc = JsonDocument.Parse(json);
                     var chunk = GetOrCreateChunk(archive, category);
 
-                    // 相对路径已经是 "Assignments/..." 形式（dataDir 内相对）
-                    chunk.Files[$"{relativePrefix}/{fileRel}"] = doc.RootElement.Clone();
+                    // 快照需要保留 Assignments/ 下的子目录层级；store 模式下 fileRel 已含 "Assignments/" 前缀，
+                    // 剥掉后再拼，避免出现 Assignments/Assignments/。
+                    chunk.Files[$"{relativePrefix}/{ToArchiveRelativePath(fileRel, directoryRel)}"] = doc.RootElement.Clone();
                     count++;
                 }
                 catch (Exception ex)
@@ -820,6 +823,17 @@ public class SeatSetsService : ISeatSetsService
 
     private static string LastSegment(string path)
         => path[(path.LastIndexOf('/') + 1)..];
+
+    /// <summary>
+    /// 把文件路径转成「目录内相对路径」，用于拼接归档键。
+    /// 路径模式下 <paramref name="fileRel"/> 已是目录内相对名，原样返回；
+    /// store 模式下它是存储根相对路径（如 <c>Venues/x.venue.json</c>），需剥掉 <paramref name="directoryRel"/> 前缀。
+    /// </summary>
+    private static string ToArchiveRelativePath(string fileRel, string directoryRel)
+    {
+        var prefix = directoryRel.TrimEnd('/') + "/";
+        return fileRel.StartsWith(prefix, StringComparison.Ordinal) ? fileRel[prefix.Length..] : fileRel;
+    }
 
     /// <summary>
     /// 解析数据子目录：路径模式返回绝对路径；store 模式返回相对目录。
