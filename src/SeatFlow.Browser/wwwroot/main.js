@@ -3,6 +3,16 @@ import { dotnet } from './_framework/dotnet.js'
 const is_browser = typeof window != "undefined";
 if (!is_browser) throw new Error(`Expected to be running in a browser`);
 
+// ── PWA：注册站点根作用域的 Service Worker（可安装 + 离线启动）──────────────
+// 注册失败不影响应用启动；非 https 且非 loopback 时不注册（浏览器会直接拒绝）。
+const isLoopbackHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || isLoopbackHost)) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+            .catch((err) => console.warn('SeatFlow: Service Worker 注册失败', err));
+    });
+}
+
 // ── 启动加载页（index.html 中的 .avalonia-splash）───────────────────────────
 // 首次打开需下载约 18 MB 应用资源（.br 预压缩），按运行时回调显示进度；
 // Avalonia 接管 #out 时运行时添加 .splash-close 类自动隐藏加载页。
