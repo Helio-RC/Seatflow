@@ -131,5 +131,9 @@ internal sealed class Program
             .StartBrowserAppAsync("out");
 
     public static AppBuilder BuildAvaloniaApp(IServiceProvider services)
-        => AppBuilder.Configure(() => new App(services, isFirstInstance: true));
+        => AppBuilder.Configure(() => new App(services, isFirstInstance: true))
+            // PWA：站点根作用域交给 wwwroot/sw.js。Avalonia 自带的 avalonia-sw.js 只做
+            // 「流式保存」回退，SeatFlow 的保存走 js/files.js（Blob + <a download>）用不到它；
+            // 两者都以站点根为 scope，同时注册会互相顶掉，导致离线缓存时有时无。
+            .With(new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false });
 }
