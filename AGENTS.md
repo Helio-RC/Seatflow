@@ -51,7 +51,7 @@ dotnet r build -- -c Release                   # `--` 之后的参数透传给�
   CJK 由嵌入 Noto Sans SC 回退，语言在 `Program.Main` 于 Avalonia 启动前异步预加载。
   启动加载页以 `wwwroot/index.html` 的 `.avalonia-splash` 为契约（运行时按类名添加 `splash-close` 隐藏，类名与样式不可删改），进度经 `withModuleConfig({ onDownloadResourceProgress })` 上报。
   **WASM 运行时语言切换**需 `UseSystemResourceKeys=false` + `main.js` 的 `loadAllSatelliteResources: true`（详见 `docs/WebDeployment.md`）。
-  **PWA**：`wwwroot/manifest.webmanifest` + 根作用域 `wwwroot/sw.js`（入口 network-first、带 10 位指纹的 `_framework` 资源 cache-first、导航断网回退 `index.html`，`boot.json` 摘要变化即清空资产缓存）；`Program.cs` 已用 `BrowserPlatformOptions.RegisterAvaloniaServiceWorker = false` 关掉 Avalonia 自带的 `avalonia-sw.js`，两者不可同时启用（抢同一 scope）。新增/改动静态入口文件时同步更新 `sw.js` 的 `SHELL_ASSETS` 与 `ENTRY_SUFFIXES`。
+  **PWA**：`wwwroot/manifest.webmanifest` + 根作用域 `wwwroot/sw.js`（入口 network-first、带 10 位指纹的 `_framework` 资源 cache-first、导航断网回退 `index.html`，`_framework/dotnet.js`（版本清单内嵌于此）摘要变化即清空资产缓存）；`Program.cs` 已用 `BrowserPlatformOptions.RegisterAvaloniaServiceWorker = false` 关掉 Avalonia 自带的 `avalonia-sw.js`，两者不可同时启用（抢同一 scope）。新增/改动静态入口文件时同步更新 `sw.js` 的 `SHELL_ASSETS` 与 `ENTRY_SUFFIXES`。
 - **DI**：`AddSeatFlowApplication(snapshotBasePath)` 注册应用层服务；壳层再注册
   `INavigationService`/`IFileService`/`IDialogService`/`IDialogGate`/`IShellLayoutService`/`StartupRestoreState`/`MainWindow`/`MainShellViewModel`/`OobeViewModel`（并映射 `IOobeService`）/全部页面 VM。
   `App` 构造参数化（DI + 桌面启动参数），无静态握手。

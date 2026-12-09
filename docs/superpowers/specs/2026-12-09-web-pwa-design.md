@@ -35,8 +35,8 @@
 | 约束 | 说明 |
 |---|---|
 | 部署形态 | 静态 `wwwroot` → OSS `online_worktable/<version>/…` → Cloudflare Worker 回源；`.br` 协商；入口文件 no-cache、内容哈希文件 immutable |
-| 资源指纹 | `_framework/*` 大部分带内容指纹（`Avalonia.Base.2yk57afi7e.wasm`），但 `dotnet.js`、`_framework/blazor.boot.json`、`_framework/en-US/*.dll`、`_content/Avalonia.Browser/*.js` **不带** |
-| 完整性校验 | WASM 运行时按 `boot.json` 校验资源；新旧混用会启动失败 → 缓存必须保证 `boot.json` 与资源同代 |
+| 资源指纹 | `_framework/*` 大部分带内容指纹（`Avalonia.Base.2yk57afi7e.wasm`，卫星资源亦然），但 `dotnet.js`、`_content/Avalonia.Browser/*.js` **不带** |
+| 完整性校验 | WASM 运行时按版本清单校验资源；新旧混用会启动失败 → 缓存必须保证清单与资源同代。**实测**：.NET 10 独立 WASM 产物把清单与哈希内嵌在 `_framework/dotnet.js`，没有 `blazor.boot.json` |
 | Avalonia 自带 SW | 包内 `avalonia-sw.js` 只做流式下载桥，`BrowserPlatformOptions.RegisterAvaloniaServiceWorker` 默认以站点根为 scope，会和我们的 SW 抢同一 scope |
 | 启动页契约 | `.avalonia-splash` 类名与 `splash-close` 隐藏逻辑不可改 |
 | 设计令牌 | 颜色只能取令牌：浅 `#f2f4f6` / 深 `#0b1020` / 强调 `#3b5bdb` |
@@ -138,7 +138,7 @@
 指纹文件名保证「同名即同内容」，所以 `sf-assets` 里的旧条目只会占空间、不会串版本。
 但为了不让用户每装一版就多 18 MB：
 
-- 每次导航请求拿到网络响应后，后台读 `/_framework/blazor.boot.json`（`no-store`），
+- 每次导航请求拿到网络响应后，后台依次探测 `dotnet.boot.js` → `blazor.boot.json` → `dotnet.js`（`no-store`，取第一个可用者），
   算 SHA-256 摘要，与缓存的 `__sf/boot-hash` 比对；
 - 摘要变化 ⇒ 删除整个 `sf-assets-v1` 缓存，并写入新摘要；
 - 摘要相同或离线 ⇒ 不动缓存。
@@ -193,7 +193,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localh
    - Lighthouse（desktop）PWA 可安装项无阻断性错误；
    - 首次加载完成后切 Network=Offline 刷新，应用仍能进入主界面；
    - 检查 `_framework/*` 命中缓存（SW 返回 `from ServiceWorker`）。
-3. 改 `boot.json`（模拟新版本）刷新，确认 `sf-assets` 被清空并重新拉取。
+3. 改 `dotnet.js`（模拟新版本）刷新，确认 `sf-assets` 被清空并重新拉取（已用哨兵条目验证）。
 4. 桌面端 `dotnet build` 不受影响（`Program.cs` 改动仅 browser TFM）。
 
 ## 文档联动

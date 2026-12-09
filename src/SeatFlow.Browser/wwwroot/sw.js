@@ -5,15 +5,21 @@
 // 分流原则（与服务端的缓存策略互补：Worker 对内容哈希文件给 immutable，对入口给 no-cache）：
 //   导航            → 网络优先，失败回退缓存的 index.html
 //   入口文件        → 网络优先（index.html / dotnet.js / boot.json / 卫星资源不带指纹，cache-first 会把人钉在旧版本）
-//   带指纹的 _framework 资源 → 缓存优先（文件名含 10 位内容指纹，同名即同内容）
+//   带指纹的 _framework 资源 → 缓存优先（文件名含 10 位内容指纹，同名即同内容；卫星资源同样适用）
 //   其它同源静态    → 先回缓存、后台更新
 //
-// 版本一致性：每次导航后取 boot.json 的 SHA-256，与缓存里的摘要比对；
+// 版本一致性：每次导航后取 dotnet.js（内嵌资源清单+哈希）的 SHA-256，与缓存里的摘要比对；
 // 变了就清空资产缓存，避免新旧资源混用（也避免每发布一版就多占 18 MB）。
 
 const SHELL_CACHE = 'sf-shell-v1';
 const ASSET_CACHE = 'sf-assets-v1';
-const BOOT_URL = './_framework/blazor.boot.json';
+// 版本判据：优先取独立的 boot 配置（部分发布模式会单独输出），本项目实际产物是
+// .NET 10 独立 WASM——资源清单与哈希内嵌在 _framework/dotnet.js 里，没有 blazor.boot.json。
+const VERSION_PROBES = [
+    './_framework/dotnet.boot.js',
+    './_framework/blazor.boot.json',
+    './_framework/dotnet.js',
+];
 const BOOT_HASH_KEY = new URL('./__sf/boot-hash', self.location).href;
 
 // 预缓存清单：启动页 + 入口脚本 + 图标（体积合计约 0.5 MB）
@@ -42,6 +48,7 @@ const ENTRY_SUFFIXES = [
     '/manifest.webmanifest',
     '/sw.js',
     '/_framework/dotnet.js',
+    '/_framework/dotnet.boot.js',
     '/_framework/blazor.boot.json',
 ];
 // 卫星资源与静态 Web 资产不带指纹，走网络优先
@@ -94,10 +101,10 @@ self.addEventListener('fetch', (event) => {
 
     if (request.mode === 'navigate') {
         event.respondWith(handleNavigate(event));
-    } else if (isEntry(url.pathname)) {
-        event.respondWith(networkFirst(request, SHELL_CACHE));
     } else if (isFingerprinted(url.pathname)) {
         event.respondWith(cacheFirst(request, ASSET_CACHE));
+    } else if (isEntry(url.pathname)) {
+        event.respondWith(networkFirst(request, SHELL_CACHE));
     } else {
         event.respondWith(staleWhileRevalidate(event, request));
     }
@@ -171,18 +178,30 @@ async function staleWhileRevalidate(event, request) {
     throw new Error(`SeatFlow SW: 离线且无缓存 ${request.url}`);
 }
 
-// ── 版本一致性：boot.json 摘要变化 ⇒ 清空资产缓存 ───────────────────────────
+// ── 版本一致性：dotnet.js（资源清单+哈希）摘要变化 ⇒ 清空资产缓存 ───────────
 async function sha256Hex(buffer) {
     const digest = await crypto.subtle.digest('SHA-256', buffer);
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function fetchVersionDescriptor() {
+    for (const url of VERSION_PROBES) {
+        try {
+            const response = await fetch(url, { cache: 'no-store' });
+            if (response.ok) return await response.arrayBuffer();
+        } catch (err) {
+            // 该候选不存在或离线：试下一个
+        }
+    }
+    return null;
+}
+
 async function syncRuntimeVersion() {
     try {
-        const response = await fetch(BOOT_URL, { cache: 'no-store' });
-        if (!response.ok) return;
+        const descriptor = await fetchVersionDescriptor();
+        if (!descriptor) return;
 
-        const hash = await sha256Hex(await response.arrayBuffer());
+        const hash = await sha256Hex(descriptor);
         const cache = await caches.open(SHELL_CACHE);
         const stored = await cache.match(BOOT_HASH_KEY);
         const previous = stored ? (await stored.text()).trim() : '';

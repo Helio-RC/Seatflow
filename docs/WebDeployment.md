@@ -111,13 +111,16 @@ Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后�
 | 请求 | 策略 |
 |---|---|
 | 导航（`mode === 'navigate'`） | network-first，失败回退缓存的 `index.html` |
-| 入口：`index.html`、`app.css`、`main.js`、`manifest.webmanifest`、`sw.js`、`_framework/dotnet.js`、`_framework/blazor.boot.json`、`_framework/en-US/**`、`_content/**` | network-first（这些不带内容指纹，cache-first 会把用户钉在旧运行时） |
+| 入口：`index.html`、`app.css`、`main.js`、`manifest.webmanifest`、`sw.js`、`_framework/dotnet.js`（**版本清单内嵌于此**）、`_framework/dotnet.boot.js`、`_framework/blazor.boot.json`、`_framework/en-US/**`、`_content/**` | network-first（这些不带内容指纹，cache-first 会把用户钉在旧运行时） |
 | 带指纹资源：文件名匹配 `\.[a-z0-9]{10}\.(wasm\|js)$` | cache-first（同名即同内容） |
 | 其它同源静态（图标、字体等） | 先回缓存、后台更新 |
 
 缓存名固定为 `sf-shell-v1` / `sf-assets-v1`，`activate` 时删除其它名字的缓存。
-版本一致性：每次导航后取 `_framework/blazor.boot.json` 的 SHA-256，与缓存里的摘要比对，
+版本一致性：每次导航后取版本清单的 SHA-256，与缓存里的摘要比对，
 **变化就清空 `sf-assets-v1`**——新版本的资源 URL 本来就不同，清掉可以避免新旧混用与逐版堆积 ~18 MB。
+> **本项目的版本清单在 `_framework/dotnet.js`**（.NET 10 独立 WASM 把资源名与哈希内嵌在这里，
+> 产物中**没有** `blazor.boot.json`）。`sw.js` 的 `VERSION_PROBES` 依次尝试
+> `dotnet.boot.js` → `blazor.boot.json` → `dotnet.js`，取第一个可用的，兼顾其它发布布局。
 更新是静默的（`skipWaiting` + 立即接管），不打断当前会话，用户下次打开即新版本。
 
 > **Avalonia 自带 SW 必须关闭**：`BrowserPlatformOptions.RegisterAvaloniaServiceWorker = false`
@@ -129,7 +132,7 @@ Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后�
 | 现象 | 先查什么 |
 |---|---|
 | 装不上 / 无安装入口 | manifest 是否可解析（DevTools → Application → Manifest）；三个图标是否 200；页面是否 HTTPS |
-| 更新后仍是旧版 | `_framework/blazor.boot.json` 是否被中间层缓存（应为 no-cache）；DevTools → Application → Service Workers 点 Update |
+| 更新后仍是旧版 | `_framework/dotnet.js` 是否被中间层缓存（应为 no-cache）；DevTools → Application → Service Workers 点 Update |
 | 离线白屏 | Application → Cache Storage 是否只剩 shell（说明资产没缓存成功）；Network 面板看 `_framework/**` 是否 `(ServiceWorker)` |
 | 保存/下载异常 | SW 是否拦截了不该拦的请求（跨源、Range 必须放行）；`avalonia-sw.js` 是否被意外重新注册 |
 
