@@ -5,7 +5,7 @@
 ## [Unreleased]
 
 ### Fixed
-- **`.seatsets` 导出在 store 模式下重复类别前缀**：归档键被拼成 `Venues/Venues/xxx`、`Assignments/Assignments/xxx`（`CollectFilesFromDirectoryAsync` / `CollectFilesRecursiveAsync` 直接把「存储根相对路径」再拼一次类别前缀），而导入端按归档键原样写入，于是换电脑/新装（空数据目录）导入后，会场、名单、快照与策略运行时配置全部落在嵌套子目录里——界面显示为空，导入报告却仍是「成功 N 个文件」（导回原数据目录时因原文件尚在而看不出问题）。现先剥掉目录前缀再拼类别前缀，并补两条 store 模式的「导出键名」与「导出→导入空目录」回归测试（存量测试只用路径模式构造，故 CI 未发现）
+- **`.seatsets` 导出在 store 模式下重复类别前缀**：归档键被拼成 `Venues/Venues/xxx`、`Assignments/Assignments/xxx`（`CollectFilesFromDirectoryAsync` / `CollectFilesRecursiveAsync` 直接把「存储根相对路径」再拼一次类别前缀），而导入端按归档键原样写入，于是换电脑/新装（空数据目录）导入后，会场、名单、快照与策略运行时配置全部落在嵌套子目录里——界面显示为空，导入报告却仍是「成功 N 个文件」（导回原数据目录时因原文件尚在而看不出问题）。现先剥掉目录前缀再拼类别前缀。**导入端同时兼容存量旧包**：键形如 `Venues/Venues/x`、`Assignments/Assignments/...` 时折叠一层后恢复（2.0.0–2.4.1 导出的备份因此也能正常还原，并会记一条 warning）。补四条回归测试：store 模式导出键名（含快照层级与策略子目录）、导出→导入空目录、旧包折叠、路径模式快照键不扁平化（存量测试只用路径模式构造，故 CI 未发现该缺陷）
 
 ## [2.4.1] — 2026-12-05
 

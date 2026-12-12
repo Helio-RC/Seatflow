@@ -218,6 +218,7 @@ public class SeatSetsService : ISeatSetsService
         // 3. 对每个选中的类别逐文件恢复
         var selectedCategories = selection.GetSelectedCategories();
         var filesToRestore = new List<(string Category, string RelativePath, JsonElement Content)>();
+        var legacyCollapsed = 0; // 旧包重复前缀被折叠的文件数（>0 时提示一次）
 
         foreach (var category in selectedCategories)
         {
@@ -238,11 +239,21 @@ public class SeatSetsService : ISeatSetsService
 
             foreach (var (relPath, content) in chunk.Files)
             {
-                filesToRestore.Add((category, relPath, content));
+                // 兼容旧版本（2.0.0–2.4.1 store 模式）导出的重复类别前缀包：Venues/Venues/x → Venues/x
+                var targetRelPath = CollapseLegacyCategoryPrefix(relPath);
+                if (!ReferenceEquals(targetRelPath, relPath))
+                    legacyCollapsed++;
+                filesToRestore.Add((category, targetRelPath, content));
             }
         }
 
         result.TotalFiles = filesToRestore.Count;
+        if (legacyCollapsed > 0)
+        {
+            _logger.LogWarning(
+                "数据包中有 {Count} 个文件键带重复类别前缀（旧版本导出），已折叠一层后恢复", legacyCollapsed);
+        }
+
         _logger.LogInformation("共 {Count} 个文件待恢复", result.TotalFiles);
 
         // 4. 逐文件恢复（尽力而为，单个失败不中断）
@@ -834,6 +845,26 @@ public class SeatSetsService : ISeatSetsService
         var prefix = directoryRel.TrimEnd('/') + "/";
         return fileRel.StartsWith(prefix, StringComparison.Ordinal) ? fileRel[prefix.Length..] : fileRel;
     }
+
+    /// <summary>
+    /// 旧版本（2.0.0–2.4.1 的 store 模式导出）会把类别目录拼两次：<c>Venues/Venues/x.venue.json</c>、
+    /// <c>Assignments/Assignments/...</c>。导入时折叠一层，让存量备份也能落到仓储会扫描的位置。
+    /// 只处理「已知类别目录 + 同名重复一层」这一种明确形态，其余原样返回。
+    /// </summary>
+    private static string CollapseLegacyCategoryPrefix(string relPath)
+    {
+        var parts = relPath.Split('/');
+        if (parts.Length >= 3
+            && Array.IndexOf(LegacyCategoryDirs, parts[0]) >= 0
+            && string.Equals(parts[0], parts[1], StringComparison.Ordinal))
+        {
+            return relPath[(parts[0].Length + 1)..];
+        }
+        return relPath;
+    }
+
+    /// <summary>旧版本存档里可能出现重复前缀的类别目录名（与导出端 relativePrefix 字面量一致）。</summary>
+    private static readonly string[] LegacyCategoryDirs = ["Venues", "Rosters", "Assignments", "StrategyConfig"];
 
     /// <summary>
     /// 解析数据子目录：路径模式返回绝对路径；store 模式返回相对目录。

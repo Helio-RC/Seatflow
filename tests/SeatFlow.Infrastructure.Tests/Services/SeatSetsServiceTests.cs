@@ -68,6 +68,13 @@ public class SeatSetsServiceTests : IDisposable
         var config = new { version = "1.0", source = "builtin", priority = 50, isEnabled = true, parameters = new { } };
         await File.WriteAllTextAsync(Path.Combine(configDir, "FixedSeat.config.json"),
             JsonSerializer.Serialize(config, JsonOptions.WriteIndentedCamelCase));
+
+        // 策略数据集配置（子目录分支，用 LastSegment 取键，与根级收集路径不同）
+        var configSubDir = Path.Combine(configDir, "FixedSeat");
+        Directory.CreateDirectory(configSubDir);
+        var datasetConfig = new { version = "1.0", strategyId = "FixedSeat", datasetId = "roster-001", venueId = "venue-001", rows = Array.Empty<object>() };
+        await File.WriteAllTextAsync(Path.Combine(configSubDir, "roster-001-venue-00.config.json"),
+            JsonSerializer.Serialize(datasetConfig, JsonOptions.WriteIndentedCamelCase));
     }
 
     [Fact]
@@ -425,10 +432,19 @@ public class SeatSetsServiceTests : IDisposable
         archive.Chunks[SeatSetsConstants.CategoryRosters].Files.Keys
             .Should().BeEquivalentTo(["Rosters/roster-001.roster.json"], "名单键应为数据目录相对路径");
         archive.Chunks[SeatSetsConstants.CategoryStrategyConfig].Files.Keys
-            .Should().BeEquivalentTo(["StrategyConfig/FixedSeat.config.json"], "策略配置键应为数据目录相对路径");
+            .Should().BeEquivalentTo(
+                [
+                    "StrategyConfig/FixedSeat.config.json",
+                    "StrategyConfig/FixedSeat/roster-001-venue-00.config.json",
+                ],
+                "策略配置键应为数据目录相对路径（根级与子目录都要正确）");
         archive.Chunks[SeatSetsConstants.CategorySnapshots].Files.Keys
-            .Should().ContainSingle()
-            .Which.Should().Be("Assignments/venue-001/20260101/snap-001.json", "快照键应保留 Assignments/ 下的相对层级");
+            .Should().BeEquivalentTo(
+                [
+                    "Assignments/venue-001/_venue.json",
+                    "Assignments/venue-001/20260101/snap-001.json",
+                ],
+                "快照键应保留 Assignments/ 下的相对层级");
     }
 
     /// <summary>
@@ -463,6 +479,106 @@ public class SeatSetsServiceTests : IDisposable
         Directory.Exists(Path.Combine(freshDataPath, "Assignments", "Assignments")).Should().BeFalse("不应出现重复类别目录");
     }
 
+    /// <summary>
+    /// 旧版本（2.0.0–2.4.1）导出的包键是 `Venues/Venues/x`、`Assignments/Assignments/...`。
+    /// 导入端应折叠这一层重复类别前缀，否则旧备份导入后仍然落在嵌套目录里（界面为空）。
+    /// </summary>
+    [Fact]
+    public async Task Import_LegacyDoubledCategoryPrefix_CollapsesOneLevel()
+    {
+        await CreateMockDataAsync();
+        await CreateMockSnapshotAsync();
+
+        // 先用路径模式导出一份"正常"包，再改写成旧版本的双前缀形态（并重算哈希）
+        var legacyPath = Path.Combine(_tempRoot, "legacy.seatsets");
+        var pathModeService = new SeatSetsService(_dataPath, _settingsPath);
+        await pathModeService.ExportAsync(legacyPath, AllCategories(), TestContext.Current.CancellationToken);
+        await RewriteAsLegacyDoubledKeysAsync(legacyPath);
+
+        // 导入到全新数据目录（模拟老用户换电脑）
+        var freshDataPath = Path.Combine(_tempRoot, "FreshFromLegacy");
+        Directory.CreateDirectory(freshDataPath);
+        var importer = new SeatSetsService(new FileSystemDataStore(freshDataPath));
+        var result = await importer.ImportAsync(legacyPath, AllCategories(), ct: TestContext.Current.CancellationToken);
+
+        result.Success.Should().BeTrue($"旧包导入应成功: {string.Join("; ", result.Errors)}");
+        File.Exists(Path.Combine(freshDataPath, "Venues", "venue-001.venue.json")).Should().BeTrue("旧包的重复前缀应被折叠");
+        File.Exists(Path.Combine(freshDataPath, "Rosters", "roster-001.roster.json")).Should().BeTrue();
+        File.Exists(Path.Combine(freshDataPath, "StrategyConfig", "FixedSeat.config.json")).Should().BeTrue();
+        File.Exists(Path.Combine(freshDataPath, "Assignments", "venue-001", "20260101", "snap-001.json")).Should().BeTrue();
+        Directory.Exists(Path.Combine(freshDataPath, "Venues", "Venues")).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// 路径模式导出的快照键必须保留 `Assignments/{venueId}/{date}/` 层级
+    /// （若有人把剥离逻辑改成扁平的 LastSegment，快照会静默散落在 Assignments/ 根下）。
+    /// </summary>
+    [Fact]
+    public async Task Export_PathMode_KeepsSnapshotSubPaths()
+    {
+        await CreateMockDataAsync();
+        await CreateMockSnapshotAsync();
+
+        var exportPath = Path.Combine(_tempRoot, "path-mode.seatsets");
+        var service = CreateService();
+        await service.ExportAsync(exportPath, AllCategories(), TestContext.Current.CancellationToken);
+
+        var archive = await ReadArchiveAsync(exportPath);
+        archive!.Chunks[SeatSetsConstants.CategorySnapshots].Files.Keys
+            .Should().BeEquivalentTo(
+                [
+                    "Assignments/venue-001/_venue.json",
+                    "Assignments/venue-001/20260101/snap-001.json",
+                ]);
+    }
+
+    /// <summary>把正常包改写成旧版本形态：四个类别目录的键各加一层同名前缀，并重算 chunk/archive 哈希。</summary>
+    private static async Task RewriteAsLegacyDoubledKeysAsync(string packagePath)
+    {
+        var json = await File.ReadAllTextAsync(packagePath, TestContext.Current.CancellationToken);
+        var archive = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        var chunks = archive["chunks"]!.AsObject();
+
+        var dirByCategory = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["venues"] = "Venues",
+            ["rosters"] = "Rosters",
+            ["snapshots"] = "Assignments",
+            ["strategyConfig"] = "StrategyConfig",
+        };
+
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (category, dir) in dirByCategory)
+        {
+            if (chunks[category] is not System.Text.Json.Nodes.JsonObject chunk) continue;
+            var files = chunk["files"]!.AsObject();
+
+            var doubled = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var (key, value) in files.ToList())
+            {
+                files.Remove(key);
+                var text = value!.ToJsonString();
+                using var doc = JsonDocument.Parse(text);
+                doubled[$"{dir}/{key}"] = doc.RootElement.Clone();
+                files[$"{dir}/{key}"] = System.Text.Json.Nodes.JsonNode.Parse(text)!;
+            }
+
+            var hash = SeatSetsService_ComputeChunkHashForTest(doubled);
+            chunk["hash"] = hash;
+            hashes[category] = hash;
+        }
+
+        // appSettings 键固定、不参与改写，沿用原哈希
+        if (chunks["appSettings"] is System.Text.Json.Nodes.JsonObject settingsChunk)
+            hashes["appSettings"] = settingsChunk["hash"]!.GetValue<string>();
+
+        var archiveHashInput = string.Concat(hashes.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value));
+        archive["archiveHash"] = Utils.ContentHashHelper.ComputeSha256(archiveHashInput);
+
+        await File.WriteAllTextAsync(packagePath, archive.ToJsonString(JsonOptions.WriteIndentedCamelCase),
+            TestContext.Current.CancellationToken);
+    }
+
     private static SeatSetsExportSelection AllCategories() => new()
     {
         IncludeAppSettings = true,
@@ -489,6 +605,10 @@ public class SeatSetsServiceTests : IDisposable
         };
         await File.WriteAllTextAsync(Path.Combine(dateDir, "snap-001.json"),
             JsonSerializer.Serialize(snapshot, JsonOptions.WriteIndentedCamelCase));
+
+        var venueInfo = new { version = "1.0", name = "Test Venue", layoutType = 0, seatCount = 0, obstacleCount = 0 };
+        await File.WriteAllTextAsync(Path.Combine(_dataPath, "Assignments", "venue-001", "_venue.json"),
+            JsonSerializer.Serialize(venueInfo, JsonOptions.WriteIndentedCamelCase));
     }
 
     private async Task<SeatSetsArchive?> ReadArchiveAsync(string path)
