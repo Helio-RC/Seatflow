@@ -402,5 +402,8 @@ src/plugin-examples/_build/
 # Git worktrees
 .worktrees/
 
+# superpowers 子代理工作区（SDD 账本 / brief / 审查包）：纯本地临时文件，不入库
+.superpowers/
+
 # UI 无头采样输出（Headless 视觉基线 / WASM 截图）：不入库，仅本地验证使用
 scripts/ui-inspect/baselines/
