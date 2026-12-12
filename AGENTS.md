@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件是本仓库 AI 编码代理的唯一主指南（根目录 `CLAUDE.md` 是指向本文件的指针）。
+本文件是本仓库 AI 编码代理的唯一主指南（不再有 `CLAUDE.md` 指针副本，别的工具请直接读本文件）。
 文档地图与「改代码需联动哪些文档」见 `docs/INDEX.md`；架构细节见 `ARCHITECTURE.md`。
 
 ## 语言约定
@@ -18,20 +18,12 @@ dotnet test --filter "FullyQualifiedName~Xxx"  # 单个测试
 dotnet run --project src/SeatFlow.Desktop      # 启动桌面应用
 ```
 
-**`dotnet r` 任务（npm scripts 风格，读取 `global.json`）**：首次使用先 `dotnet tool restore`；
-**仅限本地开发，禁止在 CI/CD 中使用**（第三方工具，需 restore + roll-forward，不适合流水线）。
-
-```bash
-dotnet r build / test / run / web / desktop / clean / format / ci
-dotnet r build -- -c Release                   # `--` 之后的参数透传给命令
-```
-
 **测试栈**：4 个项目 —— `*.Core.Tests` / `*.Application.Tests` / `*.Infrastructure.Tests`（xunit.v3 4.0.4）
 + `SeatFlow.Presentation.Tests`（Headless UI，**锁定 xunit.v3 3.2.2**，4.0.x 会 `MissingMethodException`；
 用 `Avalonia.Skia` 真实绘制，**`SkiaSharp.NativeAssets.Linux` 与托管 `SkiaSharp` 必须同版本（4.159.0）**，版本错配时 `SkiaSharpVersion.CheckNativeLibraryCompatible` 会在 Linux 上崩溃）。
 其余项目 `<ImplicitUsings>enable</ImplicitUsings>`，项目级 using 在 `Usings.cs`（Application.Tests 为 `Using.cs`）。
 **没有** `Directory.Build.props` / `Directory.Packages.props` —— 包版本直接写在各自 `.csproj`。
-根 `dotnet-tools.json` 含 avdt / vpk / run-script。
+根 `dotnet-tools.json` 只含本地工具 `avdt`（Avalonia DevTools）与 `vpk`（Velopack CLI），首次使用前 `dotnet tool restore`。
 
 ## 架构
 
@@ -158,7 +150,7 @@ python3 scripts/i18n.py export -o t.csv | import t.csv --dry-run|--force
 
 完整参考 `scripts/ToolsCollection.md`。`scripts/version.py` 管理 15+ 处版本一致性
 （`show`/`check`/`bump-app`/`bump-file`/`bump-strategy`/`sync`；`bump-file` 自动同步 Model 类）。
-`scripts/build/publish.*` 多平台发布，`scripts/build/clean.*` 清理，`scripts/release/release.py` 发布编排
+`scripts/build/publish.sh` 多平台发布，`scripts/build/clean.sh` 清理（PowerShell 变体已移除，Windows 上用 Git Bash / WSL），`scripts/release/release.py` 发布编排
 （读根目录 `RELEASE.md` 作为 Release body）；`scripts/ci/` 发布流水线辅助（`fetch_previous.sh` 预发布
 delta 基础、`sync_velopack_history.py` 稳定版从 OSS 同步打包历史、`stage_velopack_artifacts.sh` 暂存
 本次产物），详见 `.github/docs/RELEASE_FLOW.md`；`scripts/ui-inspect/` 无头 UI 查看/交互/性能采样工具链。
@@ -236,7 +228,7 @@ Grid 座位按**行主序**生成（RandomFill 逐行填充的前提）。
 
 ## 文档
 
-- **本文件（`AGENTS.md`）是 AI 指南唯一来源**；根 `CLAUDE.md` 仅为指针。修改指南只改本文件。
+- **本文件（`AGENTS.md`）是 AI 指南唯一来源**（`CLAUDE.md` 已移除）。修改指南只改本文件。
 - `docs/INDEX.md` — 文档地图与联动规则，**修改文档前先读**。
 - 其他关键文档：`ARCHITECTURE.md`、`docs/Phases.md`、`CONTRIBUTING.md`、`CHANGELOG.md`、
   `docs/UI_REFACTOR.md`（UI 重构记录）、`docs/presentation/Design_Spec.md`、`docs/presentation/DragDrop.md`、

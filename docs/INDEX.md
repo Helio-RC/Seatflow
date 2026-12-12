@@ -9,14 +9,13 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 ├── CHANGELOG.md               ← 版本变更记录
 ├── CONTRIBUTING.md            ← 开发环境、编码约定、添加功能流程
 ├── AGENTS.md                  ← AI 编码代理指南（唯一来源；含文件版本/迁移/JSON 约定）
-├── CLAUDE.md                  ← 指向 AGENTS.md 的指针（Claude Code 兼容）
 ├── .github/docs/RELEASE_FLOW.md ← CI/发布流水线说明（release/publish/web、delta 链、缓存、Secrets）
 ├── scripts/
 │   ├── i18n.py                ← i18n 资源管理脚本
 │   ├── ToolsCollection.md                ← 脚本完整文档（i18n / version / ui-inspect / ci）
 │   ├── ui-inspect/             ← UI 无头查看/交互/性能采样工具链（WASM + CDP trace）
-│   ├── clean.sh / clean.ps1   ← 清理 bin/obj
-│   └── publish.sh / publish.ps1 ← 多平台发布
+│   ├── clean.sh               ← 清理 bin/obj
+│   └── publish.sh             ← 多平台发布
 ├── ARCHITECTURE.md            ← 架构设计、分层、数据流、安全策略
 ├── docs/
 │   ├── INDEX.md               ← 本文件
@@ -72,8 +71,6 @@ README.md                     ← 项目入口，功能概览 + 开发状态
   - **新增文件类型版本迁移**（更新版本表、迁移步骤）
   - JSON 序列化约定变更
 - **关联文档**: docs/INDEX.md、ARCHITECTURE.md、Phases.md、CONTRIBUTING.md
-
-> 根目录 `CLAUDE.md` 为指向 AGENTS.md 的指针（Claude Code 兼容），无需同步副本。
 
 ### ARCHITECTURE.md
 - **覆盖**: 项目目标、分层架构、领域模型、策略引擎、数据存储、安全设计、跨平台设计
