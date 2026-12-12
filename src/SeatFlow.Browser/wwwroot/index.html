@@ -6,8 +6,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
+    <meta name="description" content="本地优先的智能排座工具：会场与名单管理、策略排座、快照历史，安装后离线可用。">
     <link rel="icon" type="image/x-icon" href="./favicon.ico" />
     <link rel="stylesheet" href="./app.css" />
+    <!-- PWA：安装为独立应用（manifest + 根作用域 Service Worker，见 ./sw.js） -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <!-- 主题色取「方格纸」令牌：浅 #f2f4f6 / 深 #0b1020（与 app.css 一致） -->
+    <meta name="theme-color" content="#f2f4f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <!-- iOS：添加到主屏幕后以独立窗口启动；图标走 apple-touch-icon（iOS 不支持 maskable） -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="SeatFlow" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
 </head>
 
 <body>
@@ -30,6 +41,25 @@
         </div>
     </div>
 </div>
+<script>
+    // PWA 兜底：模块脚本或运行时资源彻底加载失败时（离线且缓存不完整等），
+    // 15s 内没有任何进度回调就给出可见错误，而不是永远停在「正在加载 SeatFlow…」。
+    window.setTimeout(function () {
+        var splash = document.getElementById('avalonia-splash');
+        if (!splash || splash.classList.contains('splash-close')) return;
+        if (splash.dataset.state !== 'loading') return;
+        splash.dataset.state = 'error';
+        var status = document.getElementById('sfStatus');
+        var zh = (navigator.language || '').toLowerCase().startsWith('zh');
+        if (status) {
+            status.textContent = zh
+                ? '加载失败，请检查网络后刷新重试'
+                : 'Failed to load. Check your connection and refresh.';
+        }
+        var bar = document.getElementById('sfBar');
+        if (bar) bar.style.transform = 'scaleX(1)';
+    }, 15000);
+</script>
 <script type='module' src="./main.js"></script>
 </body>
 

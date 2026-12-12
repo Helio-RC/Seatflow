@@ -3,6 +3,53 @@ import { dotnet } from './_framework/dotnet.js'
 const is_browser = typeof window != "undefined";
 if (!is_browser) throw new Error(`Expected to be running in a browser`);
 
+// ── PWA：注册站点根作用域的 Service Worker（可安装 + 离线启动）──────────────
+// 注册失败不影响应用启动；非 https 且非 loopback 时不注册（浏览器会直接拒绝）。
+const isLoopbackHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || isLoopbackHost)) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+            .catch((err) => console.warn('SeatFlow: Service Worker 注册失败', err));
+    });
+}
+
+// ── PWA：离线预热（把本次真正加载过的资源交给 SW 缓存）──────────────────────
+// Service Worker 只能拦截它接管之后的请求：`_framework/dotnet.js` 与首批运行时资源
+// 在注册/接管之前就已下载完，单靠 install 预缓存无法保证「装过一次就断网能开」。
+// 启动后按 performance 的资源列表增量推给 SW（SW 侧用 no-cache 回源，通常命中 304）。
+function startOfflineWarmup(maxRounds = 15, intervalMs = 4000) {
+    if (!('serviceWorker' in navigator) || typeof performance?.getEntriesByType !== 'function') return;
+
+    const sent = new Set();
+    let rounds = 0;
+    const timer = window.setInterval(async () => {
+        rounds++;
+        try {
+            const registration = await navigator.serviceWorker.getRegistration();
+            const target = navigator.serviceWorker.controller ?? registration?.active;
+            if (!target) {
+                if (rounds >= maxRounds) window.clearInterval(timer);
+                return;
+            }
+
+            const urls = performance.getEntriesByType('resource')
+                .map((entry) => entry.name)
+                .filter((url) => url.startsWith(location.origin) && !sent.has(url))
+                .filter((url) => /\/(_framework|_content|icons|js)\//.test(new URL(url).pathname));
+
+            if (urls.length > 0) {
+                urls.forEach((url) => sent.add(url));
+                target.postMessage({ type: 'sf:precache', urls });
+            }
+            // 应用启动后资源列表很快稳定，跑满轮次就停
+            if (rounds >= maxRounds) window.clearInterval(timer);
+        } catch (err) {
+            console.warn('SeatFlow: 离线预热中断', err);
+            window.clearInterval(timer);
+        }
+    }, intervalMs);
+}
+
 // ── 启动加载页（index.html 中的 .avalonia-splash）───────────────────────────
 // 首次打开需下载约 18 MB 应用资源（.br 预压缩），按运行时回调显示进度；
 // Avalonia 接管 #out 时运行时添加 .splash-close 类自动隐藏加载页。
@@ -130,6 +177,9 @@ try {
 
     // 运行时资源已加载完成 —— 本次启动计为一次下载（fire-and-forget，不阻塞启动）。
     reportOnlineLaunch();
+
+    // PWA：边启动边把已加载资源回填进 SW 缓存（不 await，不拖慢首帧）
+    startOfflineWarmup();
 
     const config = dotnetRuntime.getConfig();
 

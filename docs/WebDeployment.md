@@ -94,6 +94,62 @@ cd scripts/build
   | 切换后仍是旧版 | KV 传播中，等待约 2 分钟后重试 |
   | `.wasm` 返回 `application/octet-stream` | 请求未经过 Worker（检查 `X-Served-By`） |
 
+## PWA 与离线缓存
+
+Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后以独立窗口（`display: standalone`）运行，
+**在线访问过一次之后断网仍能启动**（数据本就在 IndexedDB 里，不依赖网络）。
+
+| 文件 | 作用 |
+|---|---|
+| `wwwroot/manifest.webmanifest` | 名称、图标、`display: standalone`、`start_url`/`scope` = `./`（相对路径，子路径部署同样成立） |
+| `wwwroot/sw.js` | Service Worker，作用域 = 脚本所在目录 |
+| `wwwroot/icons/*.png` | 192 / 512 / maskable-512 / apple-touch-180（由 `Assets/SF_icon_mini_background.png` 派生） |
+| `main.js` | `window.load` 后注册 `./sw.js`；启动后把本次实际加载过的资源 `postMessage` 给 SW 预热缓存；注册/预热失败只 warn，不影响启动 |
+| `index.html` | 15s 兜底：一直没有进度回调（模块或运行时资源加载失败）时把加载页切到错误态，避免永远停在 0% |
+
+请求分流（只处理同源 GET，跨源与 Range 请求完全放行）：
+
+| 请求 | 策略 |
+|---|---|
+| 导航（`mode === 'navigate'`） | network-first，失败回退缓存的 `index.html` |
+| 入口：`index.html`、`app.css`、`main.js`、`manifest.webmanifest`、`sw.js`、`_framework/dotnet.js`（**版本清单内嵌于此**）、`_framework/dotnet.boot.js`、`_framework/blazor.boot.json` | network-first（这些不带内容指纹，cache-first 会把用户钉在旧运行时） |
+| 带指纹资源：文件名匹配 `\.[a-z0-9]{10}\.(wasm\|js\|dat)$` | cache-first（同名即同内容）。**卫星资源也带指纹**（`_framework/en-US/…resources.xxx.wasm`），因此同样 cache-first；`ENTRY_DIR_MARKERS`（`_framework/en-US/`、`_content/`）只是「某天不再带指纹」时的兜底 |
+| `_content/Avalonia.Browser/*.js` | network-first（无指纹） |
+| 其它同源静态（图标、字体等） | 先回缓存、后台更新 |
+
+> **为什么要「页面回填」**：Service Worker 只能拦截它接管之后的请求。`_framework/dotnet.js`
+> 被 `main.js` 静态 `import`，连同首批运行时资源都在注册/接管之前就已下载完，光靠 install
+> 预缓存会缺这几个文件 —— 表现为「在线看过一次、断网再打开卡在加载页」。因此 `main.js`
+> 启动成功后按 `performance` 的资源列表增量 `postMessage({type:'sf:precache'})`，
+> SW 侧用 `cache: 'no-cache'` 回源（通常命中 304，几乎不额外下载）。
+
+缓存名固定为 `sf-shell-v1` / `sf-assets-v1`；`activate` 只清理 `sf-*` 前缀的旧缓存（不碰同源其它 SW 的缓存）。
+版本一致性：每次导航后取版本清单的 SHA-256 与缓存摘要比对，**变化时只打标记**，
+在下一次导航开始时才清空 `sf-assets-v1`——页面加载中途删除会抹掉新一代刚写入的条目。
+
+> **本项目的版本清单在 `_framework/dotnet.js`**（.NET 10 独立 WASM 把资源名与哈希内嵌在这里，
+> 产物中**没有** `blazor.boot.json`）。`sw.js` 的 `VERSION_PROBES` 依次尝试
+> `dotnet.js` → `dotnet.boot.js` → `blazor.boot.json`，取第一个可用的，兼顾其它发布布局。
+
+更新是静默的（`skipWaiting` + 立即接管），不打断当前会话，用户下次打开即新版本。
+Service Worker 自身与 manifest 必须可重校验：`/sw.js`、`/manifest.webmanifest` 的响应头应为
+`Cache-Control: no-cache`（浏览器对 SW 脚本自身有 24h 上限兜底，但仍会明显滞后），可用
+`curl -I https://online.seatflow.work/sw.js | grep -i cache-control` 核对。
+
+> **Avalonia 自带 SW 已显式关闭**：`StartBrowserAppAsync("out", new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false })`。
+> 12.2.1 的该选项默认即为 `false`，显式写出是为了防止升级后默认值变化，让 `avalonia-sw.js`
+> （仅「流式保存」回退，而 SeatFlow 的保存走自写 `js/files.js`）抢走同一根作用域。
+> 选项必须从这个重载传入：`AppBuilder.With(...)` 会替换浏览器初始化准备好的选项实例。
+
+排障：
+
+| 现象 | 先查什么 |
+|---|---|
+| 装不上 / 无安装入口 | manifest 是否可解析（DevTools → Application → Manifest）；三个图标是否 200；页面是否 HTTPS |
+| 更新后仍是旧版 | `_framework/dotnet.js` 是否被中间层缓存（应为 no-cache）；DevTools → Application → Service Workers 点 Update |
+| 离线白屏 | Application → Cache Storage 是否只剩 shell（说明资产没缓存成功）；Network 面板看 `_framework/**` 是否 `(ServiceWorker)`；Console 看预热是否报错 |
+| 保存/下载异常 | SW 是否拦截了不该拦的请求（跨源、Range 必须放行）；`avalonia-sw.js` 是否被意外注册 |
+
 ## 平台差异（Web vs 桌面）
 
 | 能力 | 桌面 | Web |

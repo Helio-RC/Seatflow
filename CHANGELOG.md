@@ -4,8 +4,12 @@
 
 ## [Unreleased]
 
+### Added
+- **Web 端支持 PWA（可安装 + 离线启动）**：新增 `wwwroot/manifest.webmanifest`（`display: standalone`、相对 `start_url`/`scope`、中英名称与四档图标）与根作用域 `wwwroot/sw.js`。入口文件（`index.html` / `dotnet.js`）走 network-first，带 10 位内容指纹的 `_framework` 资源（含卫星资源、`icudt_*.dat`）走 cache-first，导航断网回退缓存的 `index.html`；首次在线访问后 `main.js` 会把本次实际加载过的资源回填给 SW（SW 只能拦截接管后的请求，`dotnet.js` 与首批运行时资源在注册前就已取回），因此断网也能启动并完整使用（数据本就在 IndexedDB）。版本一致性按版本清单（本项目在 `_framework/dotnet.js`）的 SHA-256 判定，摘要变化在下一次导航开始时清空资源缓存，避免新旧混用与逐版堆积约 18 MB。启动页新增 15s 兜底：模块或运行时资源彻底加载失败时切到错误态，不再永远停在 0%。更新为静默方式（`skipWaiting`，下次启动生效），不打断会话。图标由 `Assets/SF_icon_mini_background.png` 派生（192/512/maskable-512/apple-touch-180）；`index.html` 补充 manifest、明暗 `theme-color`、`apple-*` 与 `mobile-web-app-capable` 元信息。`Program.cs` 通过 `StartBrowserAppAsync` 的 options 显式关闭 Avalonia 自带的 `avalonia-sw.js`（12.2.1 默认即 false；SeatFlow 的保存走 `js/files.js`，不需要它的流式下载回退）
+
 ### Fixed
 - **`.seatsets` 导出在 store 模式下重复类别前缀**：归档键被拼成 `Venues/Venues/xxx`、`Assignments/Assignments/xxx`（`CollectFilesFromDirectoryAsync` / `CollectFilesRecursiveAsync` 直接把「存储根相对路径」再拼一次类别前缀），而导入端按归档键原样写入，于是换电脑/新装（空数据目录）导入后，会场、名单、快照与策略运行时配置全部落在嵌套子目录里——界面显示为空，导入报告却仍是「成功 N 个文件」（导回原数据目录时因原文件尚在而看不出问题）。现先剥掉目录前缀再拼类别前缀。**导入端同时兼容存量旧包**：键形如 `Venues/Venues/x`、`Assignments/Assignments/...` 时折叠一层后恢复（2.0.0–2.4.1 导出的备份因此也能正常还原，并会记一条 warning）。补四条回归测试：store 模式导出键名（含快照层级与策略子目录）、导出→导入空目录、旧包折叠、路径模式快照键不扁平化（存量测试只用路径模式构造，故 CI 未发现该缺陷）
+
 
 ## [2.4.1] — 2026-12-05
 
