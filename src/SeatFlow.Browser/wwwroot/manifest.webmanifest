@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "SeatFlow 座流 · 智能排座系统",
+  "name": "SeatFlow 座流",
   "short_name": "SeatFlow",
-  "description": "本地优先的智能排座工具：会场与名单管理、策略排座、快照历史，安装后离线可用。",
+  "description": "智能排座工具。",
   "lang": "zh-CN",
   "dir": "ltr",
   "start_url": "./",

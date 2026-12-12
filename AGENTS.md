@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件是本仓库 AI 编码代理的唯一主指南（不再有 `CLAUDE.md` 指针副本，别的工具请直接读本文件）。
+本文件是本仓库 AI 编码代理的唯一主指南。
 文档地图与「改代码需联动哪些文档」见 `docs/INDEX.md`；架构细节见 `ARCHITECTURE.md`。
 
 ## 语言约定
@@ -228,7 +228,6 @@ Grid 座位按**行主序**生成（RandomFill 逐行填充的前提）。
 
 ## 文档
 
-- **本文件（`AGENTS.md`）是 AI 指南唯一来源**（`CLAUDE.md` 已移除）。修改指南只改本文件。
 - `docs/INDEX.md` — 文档地图与联动规则，**修改文档前先读**。
 - 其他关键文档：`ARCHITECTURE.md`、`docs/Phases.md`、`CONTRIBUTING.md`、`CHANGELOG.md`、
   `docs/UI_REFACTOR.md`（UI 重构记录）、`docs/presentation/Design_Spec.md`、`docs/presentation/DragDrop.md`、

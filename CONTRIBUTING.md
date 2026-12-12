@@ -221,7 +221,3 @@ fieldType 在 codeBlock 中额外支持 `StudentPicker`、`SeatPosition`。
 
 - 提交前确保 `dotnet build` 和 `dotnet test` 通过
 - 提交信息使用中文描述改了什么、为什么改
-
-## AI 辅助开发
-
-本项目使用 Claude Code 辅助开发。项目级 AI 配置位于 [AGENTS.md](AGENTS.md)（唯一来源）。AI 开发者应优先阅读此文件和 `docs/adr/` 中的架构决策记录，以理解既有设计的上下文和权衡。

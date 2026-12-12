@@ -2,7 +2,7 @@
 <div align="center">
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/header/grid.svg?title=SeatFlow+%E2%80%94+%E5%BA%A7%E6%B5%81&amp;subtitle=%E8%B7%A8%E5%B9%B3%E5%8F%B0%E5%BA%A7%E4%BD%8D%E5%AE%89%E6%8E%92%E4%B8%8E%E8%BD%AE%E6%8D%A2%E7%B3%BB%E7%BB%9F%EF%BC%88%E6%A1%8C%E9%9D%A2+%2B+%E6%B5%8F%E8%A7%88%E5%99%A8%EF%BC%89&amp;mode=dark&amp;theme=zinc&amp;image=https%3A%2F%2Fraw.githubusercontent.com%2FHelio-RC%2FSeatflow%2Fmain%2FAssets%2FSF_icon_mini_background.png" /><img alt="SeatFlow — 座流：跨平台座位安排与轮换系统（桌面 + 浏览器）" src="https://shieldcn.dev/header/grid.svg?title=SeatFlow+%E2%80%94+%E5%BA%A7%E6%B5%81&amp;subtitle=%E8%B7%A8%E5%B9%B3%E5%8F%B0%E5%BA%A7%E4%BD%8D%E5%AE%89%E6%8E%92%E4%B8%8E%E8%BD%AE%E6%8D%A2%E7%B3%BB%E7%BB%9F%EF%BC%88%E6%A1%8C%E9%9D%A2+%2B+%E6%B5%8F%E8%A7%88%E5%99%A8%EF%BC%89&amp;mode=light&amp;theme=zinc&amp;image=https%3A%2F%2Fraw.githubusercontent.com%2FHelio-RC%2FSeatflow%2Fmain%2FAssets%2FSF_icon_mini_background.png" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/header/grid.svg?title=SeatFlow+%E2%80%94+%E5%BA%A7%E6%B5%81&amp;subtitle=%E8%B7%A8%E5%B9%B3%E5%8F%B0%E5%BA%A7%E4%BD%8D%E5%AE%89%E6%8E%92%E4%B8%8E%E8%BD%AE%E6%8D%A2%E7%B3%BB%E7%BB%9F&amp;mode=dark&amp;theme=zinc&amp;image=https%3A%2F%2Fraw.githubusercontent.com%2FHelio-RC%2FSeatflow%2Fmain%2FAssets%2FSF_icon_mini_background.png" /><img alt="SeatFlow — 座流：跨平台座位安排与轮换系统" src="https://shieldcn.dev/header/grid.svg?title=SeatFlow+%E2%80%94+%E5%BA%A7%E6%B5%81&amp;subtitle=%E8%B7%A8%E5%B9%B3%E5%8F%B0%E5%BA%A7%E4%BD%8D%E5%AE%89%E6%8E%92%E4%B8%8E%E8%BD%AE%E6%8D%A2%E7%B3%BB%E7%BB%9F&amp;mode=light&amp;theme=zinc&amp;image=https%3A%2F%2Fraw.githubusercontent.com%2FHelio-RC%2FSeatflow%2Fmain%2FAssets%2FSF_icon_mini_background.png" /></picture>
 </p>
 
 <a href="https://github.com/Helio-RC/Seatflow/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/release/Helio-RC/Seatflow.svg?variant=secondary&theme=zinc&mode=dark" /><img alt="Release" src="https://shieldcn.dev/github/release/Helio-RC/Seatflow.svg?variant=secondary&theme=zinc&mode=light" /></picture></a>
@@ -91,10 +91,9 @@ Core           Infrastructure
 - **Bug 反馈**：请在 [GitHub Issues](https://github.com/Helio-RC/Seatflow/issues) 提交，附上操作系统版本和复现步骤，最好能附上日志
 - **功能建议**：欢迎提交 Feature Request
 - **新策略请求**：使用 [New Strategy issue 模板](.github/ISSUE_TEMPLATE/new-strategy.md) 描述排座策略（内置实现，无插件机制；2.0.0 起插件系统已移除）
-- **界面美化**：初代开发者审美不好，欢迎各位大能贡献 UI 设计和图标资源
 - **参与开发**：参见 [CONTRIBUTING.md](CONTRIBUTING.md) 了解构建环境、项目结构和编码规范
-- **AI 辅助开发**：本项目使用 Claude Code & Deepseek V4 preview 辅助开发。项目级 AI 配置位于 [AGENTS.md](AGENTS.md)，包含架构约定、代码模式和开发命令。建议 AI 开发者先阅读此文件和 [docs/adr/](docs/adr/) 中的架构决策记录
-- **QQ 交流群**：[761175549](https://qm.qq.com/q/y9D63B0dYk) — 欢迎大家前来反馈问题、提出建议，或者一起吹水聊天！若 GitHub 的下载速度过慢，也可以进群下载
+- **AI 辅助开发**：本项目使用 AI 进行辅助开发。项目级 AI 配置位于 [AGENTS.md](AGENTS.md)，包含架构约定、代码模式和开发命令。建议 AI 开发者先阅读此文件和 [docs/adr/](docs/adr/) 中的架构决策记录
+- **QQ 交流群**：[761175549](https://qm.qq.com/q/y9D63B0dYk) — 欢迎大家前来反馈问题、提出建议，或者一起吹水聊天！
 
 <p align="center">
   <a href="https://github.com/Helio-RC/Seatflow/graphs/contributors"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/contributors/Helio-RC/Seatflow.svg?theme=zinc&amp;mode=dark" /><img alt="Contributors" src="https://shieldcn.dev/contributors/Helio-RC/Seatflow.svg?theme=zinc&amp;mode=light" /></picture></a>
@@ -106,13 +105,9 @@ Core           Infrastructure
 | --- | --- |
 | [docs/INDEX.md](docs/INDEX.md) | 文档导航地图（修改文档前先查阅联动规则） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 项目目标与架构设计 |
-| [docs/WebDeployment.md](docs/WebDeployment.md) | Web/WASM 构建、部署与平台差异 |
-| [docs/Phases.md](docs/Phases.md) | 实现阶段与详细规划 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 开发环境搭建与参与指南 |
 | [AGENTS.md](AGENTS.md) | AI 编码代理指南（唯一来源） |
 | [CHANGELOG.md](CHANGELOG.md) | 变更日志 |
-| [docs/adr/](docs/adr/) | 架构决策记录 |
-| [Design_Spec.md](docs/presentation/Design_Spec.md) | UI 设计规范 |
 | [Fluent_Icons.md](docs/presentation/Fluent_Icons.md) | 图标参考 |
 
 ## ⚖️ 许可
