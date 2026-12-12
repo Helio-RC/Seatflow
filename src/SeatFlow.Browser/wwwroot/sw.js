@@ -261,11 +261,56 @@ async function sha256Hex(buffer) {
     return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// 版本清单可能是 JS（dotnet.js / dotnet.boot.js）或 JSON（blazor.boot.json），
+// 但绝不能是 HTML：中间层（CDN/Worker/SPA 兜底）常把「未知路径」回成 200 的 HTML 页，
+// 直接拿它算摘要会让版本信号失真（内容不变 ⇒ 新版本永远不清理；或内容变化 ⇒ 误清缓存）。
+const HTML_LIKE_CONTENT_TYPE = /^(?:text\/html|application\/xhtml\+xml)\b/i;
+// 清单文件本身只有几十到几百 KB，超过这个量级的「清单」肯定不对
+const MAX_DESCRIPTOR_BYTES = 8 * 1024 * 1024;
+
+let descriptorWarned = false;
+
+function warnDescriptorOnce(message) {
+    if (descriptorWarned) return;
+    descriptorWarned = true;
+    console.warn(`SeatFlow SW: ${message}`);
+}
+
+// 跳过 UTF-8 BOM 与前导空白后看首字节：'<' 说明是 HTML 文档（而不是 JS/JSON）
+function looksLikeHtml(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let i = 0;
+    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) i = 3;
+    while (i < bytes.length &&
+           (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d)) {
+        i++;
+    }
+    return i < bytes.length && bytes[i] === 0x3c;
+}
+
 async function fetchVersionDescriptor() {
     for (const url of VERSION_PROBES) {
         try {
             const response = await fetch(url, { cache: 'no-store' });
-            if (response.ok) return await response.arrayBuffer();
+            if (!response.ok) continue;
+
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (HTML_LIKE_CONTENT_TYPE.test(contentType)) {
+                warnDescriptorOnce(`版本清单 ${url} 返回 HTML（${contentType}），已跳过`);
+                continue;
+            }
+
+            const buffer = await response.arrayBuffer();
+            // content-type 缺失或被设错时（部分托管给 octet-stream / text/plain）再按首字节判一次
+            if (looksLikeHtml(buffer)) {
+                warnDescriptorOnce(`版本清单 ${url} 内容像 HTML，已跳过`);
+                continue;
+            }
+            if (buffer.byteLength === 0 || buffer.byteLength > MAX_DESCRIPTOR_BYTES) {
+                warnDescriptorOnce(`版本清单 ${url} 体积异常（${buffer.byteLength} 字节），已跳过`);
+                continue;
+            }
+            return buffer;
         } catch (err) {
             // 该候选不存在或离线：试下一个
         }

@@ -130,6 +130,12 @@ Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后�
 > **本项目的版本清单在 `_framework/dotnet.js`**（.NET 10 独立 WASM 把资源名与哈希内嵌在这里，
 > 产物中**没有** `blazor.boot.json`）。`sw.js` 的 `VERSION_PROBES` 依次尝试
 > `dotnet.js` → `dotnet.boot.js` → `blazor.boot.json`，取第一个可用的，兼顾其它发布布局。
+>
+> **探测会排除 HTML 兜底页**：CDN/Worker/SPA 常把「未知路径」回成 200 的 HTML 页，若拿它算摘要，
+> 版本信号会失真（内容恒定 ⇒ 新版本永不清理；内容变动 ⇒ 误清缓存）。因此 `fetchVersionDescriptor`
+> 校验 `content-type`（`text/html` / `application/xhtml+xml` 直接跳过），再按首字节兜底
+> （去掉 BOM 与前导空白后是 `<` 即视为 HTML），并拒绝 0 字节或 >8 MB 的异常响应。
+> 被跳过时只 warn 一次（`descriptorWarned`），不会刷屏。
 
 更新是静默的（`skipWaiting` + 立即接管），不打断当前会话，用户下次打开即新版本。
 Service Worker 自身与 manifest 必须可重校验：`/sw.js`、`/manifest.webmanifest` 的响应头应为
