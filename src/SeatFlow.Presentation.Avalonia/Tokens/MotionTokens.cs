@@ -16,4 +16,14 @@ public static class MotionTokens
 
     /// <summary>对话框淡入 + 缩放（120ms）。</summary>
     public static readonly TimeSpan Modal = TimeSpan.FromMilliseconds(120);
+
+    /// <summary>
+    /// 长按按钮按下后的渐进加深（400ms）。
+    /// <para>
+    /// 双用途：既是动画时长，也是 <see cref="Controls.HoldRepeatButton.HoldDelay"/> 的默认长按判定阈值
+    /// （同源，保证「颜色到最深」与「长按成立」同一刻）。改动它会同时改变按钮手感与动画节奏，
+    /// 需要一起评审；`GenerateButtonAffordanceTests` 用断言钉住了 400ms 这个数值。
+    /// </para>
+    /// </summary>
+    public static readonly TimeSpan Hold = TimeSpan.FromMilliseconds(400);
 }

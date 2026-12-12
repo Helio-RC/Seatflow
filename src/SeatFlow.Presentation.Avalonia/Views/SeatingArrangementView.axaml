@@ -225,21 +225,23 @@
           <!--  生成 / 创建空白（生成按钮：长按连续生成，松开停止）  -->
           <controls:HoldRepeatButton
             x:Name="GenerateButton"
+            AutomationProperties.HelpText="{x:Static lang:Resources.Seating_GenerateHoldTip}"
             AutomationProperties.Name="{x:Static lang:Resources.Nav_Seating}"
-            Classes="sf-btn sf-primary"
+            Classes="sf-btn sf-primary sf-hold"
             Classes.sf-icon="{Binding Layout.IsNarrow}"
             Command="{Binding GenerateSeatingCommand}"
             HoldEnded="GenerateButton_HoldEnded"
             HoldStarted="GenerateButton_HoldStarted"
             IsEnabled="{Binding CanPressGenerate}"
             ToolTip.Tip="{x:Static lang:Resources.Seating_GenerateHoldTip}">
+            <!--  悬停换成「长按连续生成」、长按成立后收回（样式见 Components.axaml 的 sf-hold 块）；
+                  两段文案叠在 Grid 里，显隐只由样式控制，故此处不得写死 IsVisible。  -->
             <StackPanel Orientation="Horizontal" Spacing="6">
               <fic:FluentIcon FontSize="14" Icon="{x:Static ficEnum:Icon.ArrowSync}" />
-              <TextBlock
-                VerticalAlignment="Center"
-                Classes="sf-sm"
-                IsVisible="{Binding CommandTextVisible}"
-                Text="{x:Static lang:Resources.Seating_Generate}" />
+              <Grid VerticalAlignment="Center" IsVisible="{Binding CommandTextVisible}">
+                <TextBlock Classes="sf-sm sf-hold-label" Text="{x:Static lang:Resources.Seating_Generate}" />
+                <TextBlock Classes="sf-sm sf-hold-label-hover" Text="{x:Static lang:Resources.Seating_GenerateHoldHover}" />
+              </Grid>
             </StackPanel>
           </controls:HoldRepeatButton>
           <Button
@@ -609,7 +611,8 @@
                   Orientation="Horizontal">
                   <controls:HoldRepeatButton
                     x:Name="WelcomeGenerateButton"
-                    Classes="sf-btn sf-primary"
+                    AutomationProperties.HelpText="{x:Static lang:Resources.Seating_GenerateHoldTip}"
+                    Classes="sf-btn sf-primary sf-hold"
                     Command="{Binding GenerateSeatingCommand}"
                     HoldEnded="GenerateButton_HoldEnded"
                     HoldStarted="GenerateButton_HoldStarted"
@@ -617,7 +620,10 @@
                     ToolTip.Tip="{x:Static lang:Resources.Seating_GenerateHoldTip}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <fic:FluentIcon FontSize="14" Icon="{x:Static ficEnum:Icon.ArrowSync}" />
-                      <TextBlock Classes="sf-sm" Text="{x:Static lang:Resources.Seating_Generate}" />
+                      <Grid VerticalAlignment="Center">
+                        <TextBlock Classes="sf-sm sf-hold-label" Text="{x:Static lang:Resources.Seating_Generate}" />
+                        <TextBlock Classes="sf-sm sf-hold-label-hover" Text="{x:Static lang:Resources.Seating_GenerateHoldHover}" />
+                      </Grid>
                     </StackPanel>
                   </controls:HoldRepeatButton>
                   <Button

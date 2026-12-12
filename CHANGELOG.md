@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Changed
+- **生成按钮的长按连续生成不再被忽视**：排座工作台命令栏与空态欢迎卡两颗生成按钮悬停时文案换成「长按连续生成」（`Press & hold me`），按下后底色在 400ms 内渐进加深、封顶于 `SfAccentStrongBrush`（浅色更深一档 / 暗色跟随令牌更亮一档，松开 120ms 回弹），颜色到最深与长按成立同一刻；长按一旦成立即收回悬停文案，表示已在连续生成。禁用态（`CanPressGenerate=false`）不换字；紧凑/手机档命令栏按钮图标化、没有文案可换，提示回落到原有 tooltip。键盘/读屏用户经 `AutomationProperties.HelpText` 拿到同一句说明
+- **按下渐深的实现边界**：新增 `MotionTokens.Hold`（400ms）并让 `HoldRepeatButton.HoldDelay` 默认值引用它（两者不再各写一个 400，长按手感与动画节奏同步评审）；新样式块 `sf-hold` **必须留在 `sf-primary` 的 `:pressed`/`:pointerover` 模板级规则之后**——按下色沿用既有规则，本块只把过渡放慢到 400ms，上移会让颜色在过渡生效前改掉、退化成瞬切。作用域只到挂 `sf-hold` 的两颗按钮，其余 19 颗 `sf-primary` 主按钮的按下反馈不变；文案显隐全由样式控制（XAML 里写死 `IsVisible` 会压过选择器）
+- **文档**：`docs/presentation/Design_Spec.md` 补充 `Hold` 令牌、「长按按钮按下渐深」动效行与 `sf-hold` 样式类说明（含紧凑/手机档无文案可换的边界）
+
 ## [2.5.0] — 2026-12-12
 
 ### Added

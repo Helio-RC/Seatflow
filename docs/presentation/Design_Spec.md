@@ -21,7 +21,7 @@
 | 颜色 | `Resources/Tokens/Colors.axaml` | `ThemeDictionaries`（Light/Dark）内为原始 Color；字典外用 `SolidColorBrush` 经 `DynamicResource` 引用；同时覆盖 Fluent `SystemControl*`/`SystemAccentColor*` |
 | 间距/圆角/尺寸 | `Resources/Tokens/Spacing.axaml` | `SfSpace1..5`、`SfRadiusXs/Sm/Lg/Pill`、页面内边距、侧栏/行高/控件高/座位尺寸等 |
 | 字阶 | `Resources/Tokens/Typography.axaml` | `SfFontXs/Sm/Md/Lg/Xl` |
-| 动效 | `Tokens/MotionTokens.cs` | `Quick`(120ms) / `Normal`(180ms) / `Modal`(120ms)，经 `{x:Static}` 用于 Transitions |
+| 动效 | `Tokens/MotionTokens.cs` | `Quick`(120ms) / `Normal`(180ms) / `Modal`(120ms) / `Hold`(400ms，长按按钮按下渐深，同时是 `HoldRepeatButton.HoldDelay` 默认阈值)，经 `{x:Static}` 用于 Transitions |
 | 组件样式 | `Styles/Components.axaml` | `sf-*` 类（按钮/卡片/页签/表格/设置行等） |
 
 **规则**：页面/控件只使用 `{DynamicResource Sf*Brush}`（颜色）与 `{StaticResource SfSpace*/SfRadius*}`（尺寸）；禁止硬编码十六进制色值。
@@ -95,7 +95,8 @@
 |---|---|---|---|
 | 导航/页面切换 | ❌ | — | 即时切换（无强制淡出/间隔）；切页后视图弱引用缓存 |
 | 侧栏折叠 | ✅ | 150–180ms（`Normal`） | 状态语义 |
-| 悬停/按下反馈 | ✅（仅颜色） | 120ms（`Quick`，BrushTransition） | 背景/边框色过渡 |
+| 悬停/按下反馈 | ✅（仅颜色） | 120ms（`Quick`，BrushTransition） | 背景/边框色过渡；`.sf-hold` 长按按钮例外，见下一行 |
+| 长按按钮按下渐深 | ✅（仅颜色） | 400ms（`Hold`）→ 松开 120ms 回弹 | 仅 `sf-btn sf-primary sf-hold`（工作台两颗生成按钮）：按下时底色渐深到 `SfAccentStrongBrush` 封顶（暗色主题跟随令牌变亮），用于提示「可以继续按住」；颜色到最深与长按成立同一刻 |
 | 对话框/浮层出现 | ✅ | 120ms（`Modal`） | 层级语义 |
 | OOBE 交接卡 | ✅ | 120–180ms | 遮罩/描边 + 非模态卡片 |
 | 工具栏折叠/卡片弹跳等装饰动画 | ❌ | — | 已删除 |
@@ -124,7 +125,7 @@
     无外壳顶栏与侧栏；页面面板全屏覆盖（无遮罩 + `sf-takeover-header` 返回头部，选择后自动收起）；
     命令栏 = 标题 + 4–6 个高频图标 + `⋯` 溢出菜单；对话框按视口钳制（`DialogSizing`）；设置卡片单列；
   - 断点常量 `LayoutBreakpoints.Compact=900 / Phone=600`；桌面窗口最小 360×480（可缩到手机比例）。
-- 新增样式类：`sf-tabbar`（底部 Tab 容器）/ `sf-tab`（Tab 项，含 `sf-active` 高亮）/ `sf-takeover-header`（全屏面板返回头部）。
+- 新增样式类：`sf-tabbar`（底部 Tab 容器）/ `sf-tab`（Tab 项，含 `sf-active` 高亮）/ `sf-takeover-header`（全屏面板返回头部）/ `sf-hold`（长按按钮：悬停换文案 + 按下 400ms 渐深；内容需按约定放 `sf-hold-label` / `sf-hold-label-hover` 两段文案，长按进行中由 code-behind 挂 `sf-holding`）。
 - **左列表侧栏统一**：人员管理、策略配置、会场与布局共用 `SfSurface2Brush` 平铺侧栏 + 右侧分隔线 + `ListBox.sf-select`，桌面内联 240/260、紧凑右抽屉、手机全屏覆盖，不再使用悬浮卡片（无外边距/圆角/`sf-panel`）；会场项采用「名称 + 座位数 + 布局类型」两行结构，与人员页一致。
 - 页面结构：命令栏（顶部）→ 数据选择条（排座工作台）→ 内容 → 状态栏（底部 28px）。
 
@@ -141,7 +142,7 @@
 
 ## Interaction
 
-- Hover：背景/边框色 120ms 过渡。
+- Hover：背景/边框色 120ms 过渡。`.sf-hold` 按钮额外把文案换成「长按连续生成」（`Press & hold me`），禁用态不换字；紧凑/手机档命令栏按钮图标化、没有文案可换，提示回落到 tooltip。
 - Selected：导航/列表项 AccentSoft 底 + 强调文字（WM 显式属性绑定，避免动态类绑定在 WASM 失效）。
 - Focus：可见焦点环（≥3:1）。
 - 状态四态：Loading（遮罩/忙碌作用域）、Error（错误横幅/弹窗）、Empty（统一空态卡）、Content。

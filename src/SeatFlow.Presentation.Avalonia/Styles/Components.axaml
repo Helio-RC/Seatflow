@@ -201,6 +201,66 @@
     <Setter Property="Foreground" Value="{DynamicResource SfDangerBrush}" />
   </Style>
 
+  <!--  ═══ 长按按钮（.sf-hold）：悬停换文案 + 按下渐进加深 ═══
+        只挂在「长按连续生成」这类按钮上（同时带 sf-primary），其余主按钮的按下反馈保持不变。
+        按钮内容约定两段文案叠在同一个 Grid 里：
+          TextBlock.sf-hold-label        常态文案（生成座位安排）
+          TextBlock.sf-hold-label-hover  悬停文案（长按连续生成）
+        显隐一律由下面的样式控制——XAML 里不得写死 IsVisible，否则本地值会压过样式选择器。
+        **位置约束**：本块必须留在 `sf-primary` 的 `:pressed` / `:pointerover` 模板级规则之后。
+        按下色沿用 `sf-primary:pressed`（SfAccentStrongBrush），本块只把按下过渡放慢到 MotionTokens.Hold；
+        把本块上移（例如挪到 `sf-primary` 之前）时，颜色会在 400ms 过渡生效前就被改掉，按下退化成瞬切
+        ——已实测，`GenerateButtonAffordanceTests` 的两条像素用例守着这条。  -->
+
+  <!--  默认：常态文案可见、悬停文案隐藏  -->
+  <Style Selector="Button.sf-hold TextBlock.sf-hold-label">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.sf-hold TextBlock.sf-hold-label-hover">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <!--  悬停且可用：换成「长按连续生成」。禁用时不换字，避免暗示一个按不动的操作  -->
+  <Style Selector="Button.sf-hold:pointerover:not(:disabled) TextBlock.sf-hold-label">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.sf-hold:pointerover:not(:disabled) TextBlock.sf-hold-label-hover">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <!--  长按已成立（code-behind 挂 .sf-holding）：收回悬停文案，表示「已经在连续生成」。
+        选择器比上面两条多一个类；Avalonia 按选择器特异性比较（类数量），所以即使把它们挪到
+        上面两条之前也仍然胜出——这一点已用「交换声明顺序后测试仍通过」验证过。  -->
+  <Style Selector="Button.sf-hold.sf-holding:pointerover:not(:disabled) TextBlock.sf-hold-label">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.sf-hold.sf-holding:pointerover:not(:disabled) TextBlock.sf-hold-label-hover">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+
+  <!--  过渡时长：常态 / 悬停 / 松开回弹用 MotionTokens.Quick(120ms)。
+        按下用 MotionTokens.Hold(400ms)，与 HoldRepeatButton.HoldDelay 同源——颜色到最深与长按成立同一刻。
+        动画只由模板内的 ContentPresenter 承担（Button 自身那份 120ms 过渡只影响不可见的 Button.Background，
+        不会把悬停/回弹拖成两级串联，实测悬停仍在 120ms 内落定）。  -->
+  <Style Selector="Button.sf-hold /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Setter.Value>
+        <Transitions>
+          <BrushTransition Property="Background" Duration="{x:Static tokens:MotionTokens.Quick}" />
+          <BrushTransition Property="BorderBrush" Duration="{x:Static tokens:MotionTokens.Quick}" />
+        </Transitions>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style Selector="Button.sf-hold:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Setter.Value>
+        <Transitions>
+          <BrushTransition Property="Background" Duration="{x:Static tokens:MotionTokens.Hold}" />
+          <BrushTransition Property="BorderBrush" Duration="{x:Static tokens:MotionTokens.Hold}" />
+        </Transitions>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style Selector="Button.sf-btn.sf-ghost">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />

@@ -75,9 +75,10 @@ public partial class SeatingArrangementView : UserControl
             vm.ResumeTipRotation();
     }
 
-    /// <summary>长按生成按钮（按住达到阈值）：进入连续生成会话。</summary>
+    /// <summary>长按生成按钮（按住达到阈值）：进入连续生成会话，并收回悬停文案（见 sf-hold 样式）。</summary>
     private void GenerateButton_HoldStarted(object? sender, EventArgs e)
     {
+        SetHoldingClass(sender, true);
         if (DataContext is SeatingArrangementViewModel vm)
             _ = vm.StartContinuousGenerateAsync();
     }
@@ -85,8 +86,16 @@ public partial class SeatingArrangementView : UserControl
     /// <summary>松开 / 指针捕获丢失：结束连续生成会话（在途生成跑完即停）。</summary>
     private void GenerateButton_HoldEnded(object? sender, EventArgs e)
     {
+        SetHoldingClass(sender, false);
         if (DataContext is SeatingArrangementViewModel vm)
             vm.StopContinuousGenerate();
+    }
+
+    /// <summary>切换按钮的「长按进行中」类（纯视觉状态，命令栏与空态两颗生成按钮共用）。</summary>
+    private static void SetHoldingClass(object? sender, bool isHolding)
+    {
+        if (sender is HoldRepeatButton button)
+            button.Classes.Set("sf-holding", isHolding);
     }
 
     // ── 拖放数据格式（自绘座位的内部拖拽不再走系统 DnD；此处用于「未分配学生 → 画布」） ──

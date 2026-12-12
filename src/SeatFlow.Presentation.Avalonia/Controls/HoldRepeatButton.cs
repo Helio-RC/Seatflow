@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using SeatFlow.Presentation.Avalonia.Tokens;
 
 namespace SeatFlow.Presentation.Avalonia.Controls;
 
@@ -13,12 +14,15 @@ namespace SeatFlow.Presentation.Avalonia.Controls;
 /// - 短按（阈值内松开）行为与普通按钮完全一致（松开触发 Click / Command）；
 /// - 仅响应指针按下，键盘不参与长按判定（键盘单击仍走基类行为）。
 /// 本控件不承担重复节奏：连续触发由持有方在 <see cref="HoldStarted"/> 之后自行循环。
+/// 外观（悬停换文案、按下渐进加深）由 `Components.axaml` 的 `sf-hold` 样式块负责。
 /// </summary>
 public class HoldRepeatButton : Button
 {
-    /// <summary>长按判定阈值（毫秒）。</summary>
+    /// <summary>长按判定阈值（毫秒）。默认与 <see cref="MotionTokens.Hold"/> 同源，保证按下渐深与长按成立同步。</summary>
     public static readonly StyledProperty<int> HoldDelayProperty =
-        AvaloniaProperty.Register<HoldRepeatButton, int>(nameof(HoldDelay), defaultValue: 400);
+        AvaloniaProperty.Register<HoldRepeatButton, int>(
+            nameof(HoldDelay),
+            defaultValue: (int)MotionTokens.Hold.TotalMilliseconds);
 
     private DispatcherTimer? _holdTimer;
     private bool _holdTriggered;
