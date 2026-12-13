@@ -487,6 +487,7 @@ public class Resources
     public static string Settings_DataStatsUnavailable => ResourceManager.GetString("Settings_DataStatsUnavailable", Culture)!;
     public static string Settings_DefaultZoom => ResourceManager.GetString("Settings_DefaultZoom", Culture)!;
     public static string Settings_DeleteData => ResourceManager.GetString("Settings_DeleteData", Culture)!;
+    public static string Settings_DeleteDataAppSettingsReset => ResourceManager.GetString("Settings_DeleteDataAppSettingsReset", Culture)!;
     public static string Settings_DeleteDataConfirm => ResourceManager.GetString("Settings_DeleteDataConfirm", Culture)!;
     public static string Settings_DeleteDataDoneFmt => ResourceManager.GetString("Settings_DeleteDataDoneFmt", Culture)!;
     public static string Settings_DeleteDataFailed => ResourceManager.GetString("Settings_DeleteDataFailed", Culture)!;

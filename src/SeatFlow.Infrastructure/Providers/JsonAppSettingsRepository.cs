@@ -82,6 +82,13 @@ namespace SeatFlow.Infrastructure.Providers
             return settings;
         }
 
+        /// <inheritdoc />
+        public async Task DeleteAsync(CancellationToken cancellationToken = default)
+        {
+            await _store.DeleteAsync(_filePath, cancellationToken);
+            _logger.LogInformation("AppSettings 已删除（下次加载回默认设置）：{Path}", _filePath);
+        }
+
         public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
         {
             settings.Version = FileVersionInfo.GetCurrentVersion("appSettings");

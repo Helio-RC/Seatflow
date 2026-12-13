@@ -1448,6 +1448,9 @@
   <data name="Settings_DeleteData" xml:space="preserve">
     <value>删除数据</value>
   </data>
+  <data name="Settings_DeleteDataAppSettingsReset" xml:space="preserve">
+    <value>应用设置已恢复默认，下次启动会重新走首次设置引导</value>
+  </data>
   <data name="Settings_DeleteDataConfirm" xml:space="preserve">
     <value>删除所选</value>
   </data>
@@ -1458,7 +1461,7 @@
     <value>删除数据失败</value>
   </data>
   <data name="Settings_DeleteDataHint" xml:space="preserve">
-    <value>删除名单、会场与历史快照；应用设置与策略配置会保留</value>
+    <value>删除名单、会场与历史快照（可选一并删除应用设置）</value>
   </data>
   <data name="Settings_DeleteDataPartialFailed" xml:space="preserve">
     <value>删除过程中出错，部分数据可能已被删除；统计已刷新，请检查后重试。</value>
@@ -1467,7 +1470,7 @@
     <value>选择要删除的数据</value>
   </data>
   <data name="Settings_DeleteDataWarning" xml:space="preserve">
-    <value>删除后无法恢复。勾选要删除的类别，再点「删除所选」。</value>
+    <value>删除后无法恢复</value>
   </data>
   <data name="Settings_Deleting" xml:space="preserve">
     <value>正在删除数据…</value>

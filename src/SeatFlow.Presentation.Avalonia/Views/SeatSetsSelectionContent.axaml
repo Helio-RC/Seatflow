@@ -51,17 +51,17 @@
 
       <Border Padding="16,12" Classes="Card">
         <StackPanel Spacing="8">
+          <!--  删除模式也保留「应用设置」，但默认不勾选（见 ViewModel 的 OnIsDeleteChanged）  -->
           <CheckBox
             Content="{x:Static lang:Resources.SeatSets_AppSettings_Label}"
-            IsChecked="{Binding IncludeAppSettings, Mode=TwoWay}"
-            IsVisible="{Binding ShowExtraCategories}" />
+            IsChecked="{Binding IncludeAppSettings, Mode=TwoWay}" />
           <CheckBox Content="{x:Static lang:Resources.SeatSets_Venues_Label}" IsChecked="{Binding IncludeVenues, Mode=TwoWay}" />
           <CheckBox Content="{x:Static lang:Resources.SeatSets_Rosters_Label}" IsChecked="{Binding IncludeRosters, Mode=TwoWay}" />
           <CheckBox Content="{x:Static lang:Resources.SeatSets_Snapshots_Label}" IsChecked="{Binding IncludeSnapshots, Mode=TwoWay}" />
           <CheckBox
             Content="{x:Static lang:Resources.SeatSets_StrategyConfig_Label}"
             IsChecked="{Binding IncludeStrategyConfig, Mode=TwoWay}"
-            IsVisible="{Binding ShowExtraCategories}" />
+            IsVisible="{Binding ShowStrategyConfigCategory}" />
         </StackPanel>
       </Border>
     </StackPanel>

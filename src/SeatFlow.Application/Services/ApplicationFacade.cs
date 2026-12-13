@@ -2235,8 +2235,9 @@ namespace SeatFlow.Application.Services
 
         /// <inheritdoc />
         /// <remarks>
-        /// 删除顺序固定为「快照 → 名单 → 会场」：先删引用会场/名单的记录，中途失败也只会留下
-        /// 仍在界面上可见的会场/名单，而不是指向已不存在数据的孤儿快照。
+        /// 删除顺序固定为「快照 → 名单 → 会场 → 应用配置」：先删引用会场/名单的记录，中途失败也只会留下
+        /// 仍在界面上可见的会场/名单，而不是指向已不存在数据的孤儿快照；应用配置最后删，
+        /// 商业数据删干净之前不会先把主题/语言等配置弄没。
         /// 走各仓储的删除 API（而不是直接删文件），保证仓储内部索引与删除动作一致。
         /// </remarks>
         public async Task<DataDeletionResult> DeleteDataAsync(DataDeletionSelection selection, CancellationToken ct = default)
@@ -2278,14 +2279,17 @@ namespace SeatFlow.Application.Services
                 }
             }
 
+            if (selection.AppSettings)
+                await _appSettingsRepo.DeleteAsync(ct);
+
             // 被删数据的当前工作区已无意义，回到空态避免继续基于失效会场/名单操作
             ClearWorkspace();
 
             logger.LogInformation(
-                "删除数据完成：名单 {Rosters} 个、会场 {Venues} 个、快照 {Snapshots} 条",
-                rosters, venues, snapshots);
+                "删除数据完成：名单 {Rosters} 个、会场 {Venues} 个、快照 {Snapshots} 条、应用配置 {AppSettings}",
+                rosters, venues, snapshots, selection.AppSettings ? "已删除" : "保留");
 
-            return new DataDeletionResult(rosters, venues, snapshots);
+            return new DataDeletionResult(rosters, venues, snapshots, selection.AppSettings);
         }
 
         #endregion

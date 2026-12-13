@@ -737,15 +737,23 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
 
             var message = string.Format(Resources.Settings_DeleteDataDoneFmt,
                 result.Rosters, result.Venues, result.Snapshots);
+            // 应用设置被删时单独说明：它会让主题/语言立即回默认，且下次启动重新走首次设置引导
+            if (result.AppSettings)
+                message += "\n" + Resources.Settings_DeleteDataAppSettingsReset;
             StatusMessage = message;
-            _logger?.LogInformation("已删除数据：{Rosters} 个名单、{Venues} 个会场、{Snapshots} 条快照",
-                result.Rosters, result.Venues, result.Snapshots);
+            _logger?.LogInformation("已删除数据：{Rosters} 个名单、{Venues} 个会场、{Snapshots} 条快照、应用设置 {AppSettings}",
+                result.Rosters, result.Venues, result.Snapshots, result.AppSettings ? "已删除" : "保留");
 
             await _dialog.ShowInfoAsync(Resources.Settings_DeleteData, message);
 
             // 会场/名单/快照可能正被其他页面持有，统一失效各页列表缓存（与导入后的刷新一致），
             // 但留在设置页——用户还要看刷新后的统计
             await App.RefreshAfterImportAsync(_serviceProvider, navigateToWorkbench: false);
+
+            // 应用设置文件已删：把本页字段同步回默认值（主题/语言已由上面的刷新应用过，
+            // 不同步的话表单一栏会停留在旧值）
+            if (result.AppSettings)
+                _loaded = await LoadAsync(CancellationToken.None);
         }
         catch (Exception ex) when (ex is TaskCanceledException or OperationCanceledException)
         {

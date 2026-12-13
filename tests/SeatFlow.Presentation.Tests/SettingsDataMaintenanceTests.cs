@@ -144,6 +144,47 @@ public class SettingsDataMaintenanceTests
     }
 
     [AvaloniaFact]
+    public async Task 删除应用配置_额外提示重置且表单同步回默认值()
+    {
+        var facade = Substitute.For<IApplicationFacade>();
+        // 首次进入读到的设置是深色主题，删除后（文件已删）读到默认设置
+        var firstLoad = true;
+        facade.LoadAppSettingsAsync(Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                var settings = firstLoad
+                    ? new AppSettings { Theme = ThemeMode.Dark, MaxSnapshotsPerVenue = 77 }
+                    : new AppSettings();
+                firstLoad = false;
+                return Task.FromResult(settings);
+            });
+        facade.GetDataStatisticsAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new DataStatistics(1, 1, 1)), Task.FromResult(new DataStatistics(0, 0, 1)));
+        facade.DeleteDataAsync(Arg.Any<DataDeletionSelection>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new DataDeletionResult(1, 1, 0, AppSettings: true)));
+
+        var dialog = Substitute.For<IDialogService>();
+        dialog.ShowDeleteDataSelectionAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DataDeletionSelection?>(DataDeletionSelection.All));
+
+        var (vm, _, _) = CreateVmWithFacade(facade, dialog);
+        await vm.OnEnterAsync(CancellationToken.None);
+        vm.Theme.Should().Be(ThemeMode.Dark, "前置：进入时读到的是深色主题");
+        vm.MaxSnapshotsPerVenue.Should().Be(77);
+
+        await vm.DeleteDataCommand.ExecuteAsync(null);
+
+        await facade.Received(1).DeleteDataAsync(
+            Arg.Any<DataDeletionSelection>(), Arg.Any<CancellationToken>());
+        await dialog.Received(1).ShowInfoAsync(
+            Resources.Settings_DeleteData,
+            Arg.Is<string>(m => m.Contains(Resources.Settings_DeleteDataAppSettingsReset)));
+
+        vm.Theme.Should().Be(new AppSettings().Theme, "应用设置删除后表单要同步回默认值");
+        vm.MaxSnapshotsPerVenue.Should().Be(new AppSettings().MaxSnapshotsPerVenue);
+    }
+
+    [AvaloniaFact]
     public async Task 删除数据_取消选择时不做任何删除()
     {
         var (vm, facade, dialog) = CreateVm(new DataStatistics(1, 1, 1), selection: null);
@@ -251,7 +292,10 @@ public class SettingsDataMaintenanceTests
         confirm.IsDefault.Should().BeFalse("删除模式不能有默认按钮，避免 Enter 误删");
         confirm.IsEnabled.Should().BeTrue("默认三类全选");
 
-        deleteVm.ToggleAllCommand.Execute(null); // 取消全选
+        // 默认是「三类业务数据勾选、应用设置不勾选」，点一次全选会补上应用设置，
+        // 再点一次才清空——这里循环到「一个都没选」的状态
+        while (deleteVm.IsAnySelected)
+            deleteVm.ToggleAllCommand.Execute(null);
         deleteWindow.UpdateLayout();
         confirm.IsEnabled.Should().BeFalse("没有勾选任何类别时不能确认");
 
@@ -280,18 +324,18 @@ public class SettingsDataMaintenanceTests
         vm.Title.Should().Be(Resources.Settings_DeleteDataTitle);
         vm.ConfirmText.Should().Be(Resources.Settings_DeleteDataConfirm);
         vm.ShowDeleteWarning.Should().BeTrue();
-        vm.ShowExtraCategories.Should().BeFalse("应用设置与策略配置不在删除范围内");
-        vm.ToDeletionSelection().Should().Be(new DataDeletionSelection(true, true, true));
-        vm.IsAllSelected.Should().BeTrue("默认三类全选");
+        vm.ShowStrategyConfigCategory.Should().BeFalse("策略配置不参与删除");
+        vm.IncludeAppSettings.Should().BeFalse("应用设置默认不勾选（删它会重置主题/语言并重新走首次引导）");
+        vm.ToDeletionSelection().Should().Be(DataDeletionSelection.BusinessDataOnly);
+        vm.IsAllSelected.Should().BeFalse("应用设置没勾选，不算全选");
 
-        // 全选/取消全选只作用于可见的三类，不碰隐藏项
+        // 全选包含应用设置；取消全选清空全部四个可见类别
         vm.ToggleAllCommand.Execute(null);
-        vm.ToDeletionSelection().Should().Be(new DataDeletionSelection(false, false, false));
-        vm.IncludeAppSettings.Should().BeFalse();
-        vm.IncludeStrategyConfig.Should().BeFalse();
+        vm.ToDeletionSelection().Should().Be(DataDeletionSelection.All);
+        vm.IncludeStrategyConfig.Should().BeFalse("策略配置在删除模式下始终不参与");
 
         vm.ToggleAllCommand.Execute(null);
-        vm.ToDeletionSelection().Should().Be(new DataDeletionSelection(true, true, true));
+        vm.ToDeletionSelection().Should().Be(new DataDeletionSelection(false, false, false, false));
     }
 
     /// <summary>导出/导入模式不受删除模式改造影响：仍显示五个类别、确认按钮为「确定」。</summary>
@@ -299,7 +343,7 @@ public class SettingsDataMaintenanceTests
     public void 导出导入选择对话框_行为保持原样()
     {
         var export = new SeatSetsSelectionViewModel { IsExport = true };
-        export.ShowExtraCategories.Should().BeTrue();
+        export.ShowStrategyConfigCategory.Should().BeTrue();
         export.ShowDeleteWarning.Should().BeFalse();
         export.ConfirmText.Should().Be(Resources.Common_OK);
         export.Title.Should().Be(Resources.SeatSets_ExportTitle);

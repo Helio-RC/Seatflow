@@ -1446,6 +1446,9 @@ This cannot be undone.</value>
   <data name="Settings_DeleteData" xml:space="preserve">
     <value>Delete data</value>
   </data>
+  <data name="Settings_DeleteDataAppSettingsReset" xml:space="preserve">
+    <value>App settings were reset to defaults; the first-run setup will show again on next launch</value>
+  </data>
   <data name="Settings_DeleteDataConfirm" xml:space="preserve">
     <value>Delete selected</value>
   </data>
@@ -1456,7 +1459,7 @@ This cannot be undone.</value>
     <value>Failed to delete data</value>
   </data>
   <data name="Settings_DeleteDataHint" xml:space="preserve">
-    <value>Delete rosters, venues and history snapshots; app settings and strategy configuration are kept</value>
+    <value>Delete rosters, venues and history snapshots (optionally app settings too)</value>
   </data>
   <data name="Settings_DeleteDataPartialFailed" xml:space="preserve">
     <value>Something went wrong while deleting; some data may already be gone. The summary has been refreshed — please check and try again.</value>
@@ -1465,7 +1468,7 @@ This cannot be undone.</value>
     <value>Choose data to delete</value>
   </data>
   <data name="Settings_DeleteDataWarning" xml:space="preserve">
-    <value>This cannot be undone. Tick the categories to delete, then choose &quot;Delete selected&quot;.</value>
+    <value>This cannot be undone</value>
   </data>
   <data name="Settings_Deleting" xml:space="preserve">
     <value>Deleting data…</value>
