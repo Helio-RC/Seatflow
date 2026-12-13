@@ -97,6 +97,35 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
     [ObservableProperty]
     public partial int MaxSnapshotsPerVenue { get; set; } = 30;
 
+    // ── 存储：数据统计（名单 / 会场 / 历史快照条数） ──
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatisticsText))]
+    [NotifyPropertyChangedFor(nameof(CanDeleteData))]
+    public partial int RosterCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatisticsText))]
+    [NotifyPropertyChangedFor(nameof(CanDeleteData))]
+    public partial int VenueCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatisticsText))]
+    [NotifyPropertyChangedFor(nameof(CanDeleteData))]
+    public partial int SnapshotCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatisticsText))]
+    [NotifyPropertyChangedFor(nameof(CanDeleteData))]
+    public partial bool StatisticsLoaded { get; set; }
+
+    /// <summary>是否还有可删的数据（统计取不到时保持可用，避免误判成「无数据」）。</summary>
+    public bool CanDeleteData => !StatisticsLoaded || (RosterCount + VenueCount + SnapshotCount) > 0;
+
+    /// <summary>「存储」板块的一行统计文案；未取到统计时显示占位。</summary>
+    public string StatisticsText => StatisticsLoaded
+        ? string.Format(Resources.Settings_DataStatsFmt, RosterCount, VenueCount, SnapshotCount)
+        : Resources.Settings_DataStatsLoading;
+
     [ObservableProperty]
     public partial bool IsSaving { get; set; }
 
@@ -230,6 +259,9 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
             // 首次进入加载；失败/取消不置位，下次进入自动重试
             if (!_loaded)
                 _loaded = await LoadAsync(_enterCts.Token);
+
+            // 统计每次进入都刷新：数据可能在其他页面被增删
+            await RefreshDataStatisticsAsync(_enterCts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -657,6 +689,66 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
         catch (Exception ex)
         {
             _ = _dialog.ShowErrorAsync(Resources.Settings_OpenDirFailed, ex.Message);
+        }
+    }
+
+    // ---- 存储：数据统计与删除 ----
+
+    /// <summary>拉取名单 / 会场 / 历史快照条数（失败只影响这一行文案，不阻断页面进入）。</summary>
+    private async Task RefreshDataStatisticsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var stats = await _facade.GetDataStatisticsAsync(ct);
+            RosterCount = stats.RosterCount;
+            VenueCount = stats.VenueCount;
+            SnapshotCount = stats.SnapshotCount;
+            StatisticsLoaded = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            StatisticsLoaded = false;
+            _logger?.LogWarning(ex, "读取数据统计失败");
+        }
+    }
+
+    /// <summary>
+    /// 删除数据：先用类别选择对话框让用户勾选要删的范围（名单 / 会场 / 历史快照），
+    /// 再执行删除、刷新统计，并让各页列表缓存失效（同 .seatsets 导入后的刷新路径）。
+    /// </summary>
+    [RelayCommand]
+    private async Task DeleteDataAsync(CancellationToken ct)
+    {
+        try
+        {
+            var selection = await _dialog.ShowDeleteDataSelectionAsync(ct);
+            if (selection is null || !selection.Any)
+                return;
+
+            var result = await _facade.DeleteDataAsync(selection, ct);
+            await RefreshDataStatisticsAsync(ct);
+
+            var message = string.Format(Resources.Settings_DeleteDataDoneFmt,
+                result.Rosters, result.Venues, result.Snapshots);
+            StatusMessage = message;
+            _logger?.LogInformation("已删除数据：{Rosters} 个名单、{Venues} 个会场、{Snapshots} 条快照",
+                result.Rosters, result.Venues, result.Snapshots);
+
+            await _dialog.ShowInfoAsync(Resources.Settings_DeleteData, message);
+
+            // 会场/名单/快照可能正被其他页面持有，统一失效各页列表缓存（与导入后的刷新一致），
+            // 但留在设置页——用户还要看刷新后的统计
+            await App.RefreshAfterImportAsync(_serviceProvider, navigateToWorkbench: false);
+        }
+        catch (Exception ex) when (ex is TaskCanceledException or OperationCanceledException)
+        {
+            _logger?.LogDebug(ex, "删除数据已取消");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = Resources.Settings_DeleteDataFailed;
+            _logger?.LogError(ex, "删除数据失败");
+            await _dialog.ShowErrorAsync(Resources.Settings_DeleteData, Resources.Settings_DeleteDataFailed);
         }
     }
 

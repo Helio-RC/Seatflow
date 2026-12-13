@@ -1,5 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
+using SeatFlow.Core.Models;
 using SeatFlow.Core.Models.SeatSets;
 using SeatFlow.Presentation.Avalonia.Lang;
 using SeatFlow.Presentation.Avalonia.Views;
@@ -124,5 +125,19 @@ public class DialogService : IDialogService
         DialogSizing.ClampToOwner(dialog, window);
         var confirmed = await dialog.ShowDialog<bool>(window);
         return confirmed ? dialog.ViewModel.ToSelection() : null;
+    }
+
+    public async Task<DataDeletionSelection?> ShowDeleteDataSelectionAsync(CancellationToken ct = default)
+    {
+        if (_topLevel is not Window window)
+        {
+            System.Diagnostics.Debug.WriteLine("DialogService: ShowDeleteDataSelectionAsync called before SetTopLevel");
+            return null;
+        }
+
+        var dialog = new SeatSetsSelectionWindow { IsDelete = true };
+        DialogSizing.ClampToOwner(dialog, window);
+        var confirmed = await dialog.ShowDialog<bool>(window);
+        return confirmed ? dialog.ViewModel.ToDeletionSelection() : null;
     }
 }

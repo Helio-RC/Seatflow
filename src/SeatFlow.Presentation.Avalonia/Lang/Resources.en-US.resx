@@ -1428,8 +1428,38 @@ This cannot be undone.</value>
   <data name="Settings_DataDirPlaceholder" xml:space="preserve">
     <value>Blank for default location</value>
   </data>
+  <data name="Settings_DataStats" xml:space="preserve">
+    <value>Data summary</value>
+  </data>
+  <data name="Settings_DataStatsFmt" xml:space="preserve">
+    <value>Rosters {0} · Venues {1} · Snapshots {2}</value>
+  </data>
+  <data name="Settings_DataStatsLoading" xml:space="preserve">
+    <value>Counting…</value>
+  </data>
   <data name="Settings_DefaultZoom" xml:space="preserve">
     <value>Default zoom</value>
+  </data>
+  <data name="Settings_DeleteData" xml:space="preserve">
+    <value>Delete data</value>
+  </data>
+  <data name="Settings_DeleteDataConfirm" xml:space="preserve">
+    <value>Delete selected</value>
+  </data>
+  <data name="Settings_DeleteDataDoneFmt" xml:space="preserve">
+    <value>Deleted: {0} roster(s) · {1} venue(s) · {2} snapshot(s)</value>
+  </data>
+  <data name="Settings_DeleteDataFailed" xml:space="preserve">
+    <value>Failed to delete data</value>
+  </data>
+  <data name="Settings_DeleteDataHint" xml:space="preserve">
+    <value>Delete rosters, venues and history snapshots; app settings and strategy configuration are kept</value>
+  </data>
+  <data name="Settings_DeleteDataTitle" xml:space="preserve">
+    <value>Choose data to delete</value>
+  </data>
+  <data name="Settings_DeleteDataWarning" xml:space="preserve">
+    <value>This cannot be undone. Tick the categories to delete, then choose &quot;Delete selected&quot;.</value>
   </data>
   <data name="Settings_DirNotFound" xml:space="preserve">
     <value>Directory not found</value>

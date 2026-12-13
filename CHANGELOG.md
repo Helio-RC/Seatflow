@@ -4,10 +4,19 @@
 
 ## [Unreleased]
 
+### Added
+- **设置页「存储」新增数据统计与删除数据**：存储卡片多两行——「删除数据」按钮（`sf-danger`，三类数据皆空时禁用）与「数据统计」（`名单 N 个 · 会场 M 个 · 历史快照 K 条`，每次进入设置页刷新）。删数据先弹类别选择对话框（复用 `.seatsets` 的类别选择 UI：只暴露会场布局 / 学生数据集 / 座位快照，隐藏「应用设置」「策略配置」，标题为「选择要删除的数据」、确认按钮为「删除所选」、附「删除后无法恢复」红字警示），确认后按「快照 → 名单 → 会场」顺序逐项删除并回报各类条数；删除后统计自动刷新、各页列表缓存失效（`App.RefreshAfterImportAsync` 新增 `navigateToWorkbench` 参数，删除时留在设置页），工作区回到空态。应用设置与策略配置不在删除范围内（策略配置还牵涉运行期实例重置，故不提供勾选）
+- **浏览器端保留「存储」卡片**：此前整张卡片按平台隐藏，现在只隐藏「数据目录」一行（路径与「打开当前数据目录」都只对桌面有意义），快照上限、删除数据与统计两端都可用
+
 ### Changed
 - **生成按钮的长按连续生成不再被忽视**：排座工作台命令栏与空态欢迎卡两颗生成按钮悬停时文案换成「长按连续生成」（`Press & hold me`），按下后底色在 400ms 内渐进加深、封顶于 `SfAccentStrongBrush`（浅色更深一档 / 暗色跟随令牌更亮一档，松开 120ms 回弹），颜色到最深与长按成立同一刻；长按一旦成立即收回悬停文案，表示已在连续生成。禁用态（`CanPressGenerate=false`）不换字；紧凑/手机档命令栏按钮图标化、没有文案可换，提示回落到原有 tooltip。键盘/读屏用户经 `AutomationProperties.HelpText` 拿到同一句说明
 - **按下渐深的实现边界**：新增 `MotionTokens.Hold`（400ms）并让 `HoldRepeatButton.HoldDelay` 默认值引用它（两者不再各写一个 400，长按手感与动画节奏同步评审）；新样式块 `sf-hold` **必须留在 `sf-primary` 的 `:pressed`/`:pointerover` 模板级规则之后**——按下色沿用既有规则，本块只把过渡放慢到 400ms，上移会让颜色在过渡生效前改掉、退化成瞬切。作用域只到挂 `sf-hold` 的两颗按钮，其余 19 颗 `sf-primary` 主按钮的按下反馈不变；文案显隐全由样式控制（XAML 里写死 `IsVisible` 会压过选择器）
 - **文档**：`docs/presentation/Design_Spec.md` 补充 `Hold` 令牌、「长按按钮按下渐深」动效行与 `sf-hold` 样式类说明（含紧凑/手机档无文案可换的边界）
+- **工具板块按钮不再裁字**：设置页「工具」卡片里「导出数据」「导入数据」按钮是 26px 高的 `sf-sm` 按钮，却又写了 `Padding="12,6"`，内容区只剩 12px 而「图标 + 文案」需要 19px，文字底部被裁。竖向内边距改为 0（内容由 `VerticalContentAlignment=Center` 居中），并加布局回归测试（断言内边距为 0 且文案 `Bounds.Height` 等于 `DesiredSize.Height`）
+- **测试筛选语法文档更正**：`AGENTS.md` / `CONTRIBUTING.md` 原写 `dotnet test --filter "FullyQualifiedName~Xxx"`，但该写法只对 xunit.v3 4.x 的三个工程有效；`SeatFlow.Presentation.Tests`（锁定 xunit.v3 3.2.2）不认 `--filter`，需 `--filter-class` / `--filter-method`。两处文档已按工程分别写明
+
+### Fixed
+- **导入/删除数据后「会场与布局」页仍显示旧列表**：`VenueConfigurationViewModel` 的 `_venuesLoaded` 只加载一次、又不在导入后的缓存失效清单里，导入或删除会场后进入该页看到的仍是旧数据（点进去才发现会场不存在）。新增 `InvalidateData()` 并加入 `App.RefreshAfterImportAsync` 的失效清单
 
 ## [2.5.0] — 2026-12-12
 

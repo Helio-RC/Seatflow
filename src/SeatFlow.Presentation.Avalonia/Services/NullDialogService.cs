@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using SeatFlow.Core.Models;
 using SeatFlow.Core.Models.SeatSets;
 
 namespace SeatFlow.Presentation.Avalonia.Services;
@@ -36,4 +37,7 @@ public sealed class NullDialogService : IDialogService
     public Task<SeatSetsExportSelection?> ShowSeatSetsSelectionAsync(
         bool isExport, SeatSetsExportSelection? available = null, CancellationToken ct = default)
         => Task.FromResult<SeatSetsExportSelection?>(null);
+
+    public Task<DataDeletionSelection?> ShowDeleteDataSelectionAsync(CancellationToken ct = default)
+        => Task.FromResult<DataDeletionSelection?>(null);
 }

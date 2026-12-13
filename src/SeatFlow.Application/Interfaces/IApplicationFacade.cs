@@ -170,6 +170,17 @@ namespace SeatFlow.Application.Interfaces
         /// <summary>探测 .seatsets 文件中包含哪些数据类别。</summary>
         Task<SeatSetsExportSelection> ProbeSeatSetsCategoriesAsync(string filePath, CancellationToken ct = default);
 
+        // ── 数据统计与删除（设置页「存储」板块） ──
+
+        /// <summary>统计名单 / 会场 / 历史快照的条数。</summary>
+        Task<DataStatistics> GetDataStatisticsAsync(CancellationToken ct = default);
+
+        /// <summary>
+        /// 按选择删除业务数据（名单 / 会场 / 历史快照），并清空当前工作区。
+        /// 应用设置与策略配置不在删除范围内。
+        /// </summary>
+        Task<DataDeletionResult> DeleteDataAsync(DataDeletionSelection selection, CancellationToken ct = default);
+
         // ── 工作台 xlsx 产物恢复（导入结果） ──
 
         /// <summary>解析 xlsx 恢复载荷（只读文件，不触碰仓储）。</summary>

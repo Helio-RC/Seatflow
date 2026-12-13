@@ -334,11 +334,8 @@
             </StackPanel>
           </Border>
 
-          <!--  ─── 存储（浏览器无文件系统路径，隐藏） ───  -->
-          <Border
-            x:Name="StorageCard"
-            Classes="sf-card"
-            IsVisible="{Binding !IsWebPlatform}">
+          <!--  ─── 存储（浏览器无文件系统路径：只隐藏「数据目录」行，统计与删除数据两端都有） ───  -->
+          <Border x:Name="StorageCard" Classes="sf-card">
             <StackPanel Spacing="{StaticResource SfSpace3}">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <fic:FluentIcon
@@ -348,7 +345,7 @@
                 <TextBlock Classes="sf-h3" Text="{x:Static lang:Resources.Settings_Storage}" />
               </StackPanel>
 
-              <Border Classes="sf-setting-row">
+              <Border Classes="sf-setting-row" IsVisible="{Binding !IsWebPlatform}">
                 <StackPanel Spacing="6">
                   <TextBlock Classes="sf-text" Text="{x:Static lang:Resources.Settings_DataDir}" />
                   <DockPanel>
@@ -380,7 +377,7 @@
                 </StackPanel>
               </Border>
 
-              <Border Classes="sf-setting-row sf-last">
+              <Border Classes="sf-setting-row">
                 <DockPanel>
                   <TextBlock
                     VerticalAlignment="Center"
@@ -396,6 +393,49 @@
                     AutomationProperties.Name="{x:Static lang:Resources.Settings_MaxSnapshots}"
                     Classes="sf-input"
                     Value="{Binding MaxSnapshotsPerVenue, Mode=TwoWay}" />
+                </DockPanel>
+              </Border>
+
+              <!--  删除数据：先弹类别选择（名单 / 会场 / 历史快照），不可恢复  -->
+              <Border Classes="sf-setting-row">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Left" Spacing="2">
+                    <TextBlock Classes="sf-text" Text="{x:Static lang:Resources.Settings_DeleteData}" />
+                    <TextBlock
+                      MaxWidth="300"
+                      Classes="sf-hint"
+                      Text="{x:Static lang:Resources.Settings_DeleteDataHint}"
+                      TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button
+                    Padding="12,0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="{x:Static lang:Resources.Settings_DeleteData}"
+                    Classes="sf-btn sf-sm sf-danger"
+                    Command="{Binding DeleteDataCommand}"
+                    IsEnabled="{Binding CanDeleteData}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <fic:FluentIcon FontSize="14" Icon="{x:Static ficEnum:Icon.Delete}" />
+                      <TextBlock Classes="sf-sm" Text="{x:Static lang:Resources.Settings_DeleteData}" />
+                    </StackPanel>
+                  </Button>
+                </DockPanel>
+              </Border>
+
+              <!--  数据统计（条数）：紧随删除按钮，每次进入设置页刷新  -->
+              <Border Classes="sf-setting-row sf-last">
+                <DockPanel>
+                  <TextBlock
+                    VerticalAlignment="Center"
+                    Classes="sf-text"
+                    DockPanel.Dock="Left"
+                    Text="{x:Static lang:Resources.Settings_DataStats}" />
+                  <TextBlock
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Classes="sf-sm sf-dim"
+                    Text="{Binding StatisticsText}" />
                 </DockPanel>
               </Border>
             </StackPanel>
@@ -640,7 +680,7 @@
                   </StackPanel>
                   <Button
                     HorizontalAlignment="Right"
-                    Padding="12,6"
+                    Padding="12,0"
                     AutomationProperties.Name="{x:Static lang:Resources.SeatSets_Export}"
                     Classes="sf-btn sf-sm"
                     Command="{Binding ExportSeatSetsCommand}">
@@ -664,7 +704,7 @@
                   </StackPanel>
                   <Button
                     HorizontalAlignment="Right"
-                    Padding="12,6"
+                    Padding="12,0"
                     AutomationProperties.Name="{x:Static lang:Resources.SeatSets_Import}"
                     Classes="sf-btn sf-sm"
                     Command="{Binding ImportSeatSetsCommand}">

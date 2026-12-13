@@ -5,7 +5,8 @@ using SeatFlow.Presentation.Avalonia.ViewModels;
 namespace SeatFlow.Presentation.Avalonia.Views;
 
 /// <summary>
-/// .seatsets 数据包导出/导入的数据类别选择对话框（桌面窗口）。
+/// .seatsets 数据包导出/导入的数据类别选择对话框（桌面窗口），
+/// 也被设置页「删除数据」复用来选择删除范围。
 /// 内容与浏览器端 overlay 共用 <see cref="SeatSetsSelectionContent"/>。
 /// </summary>
 internal partial class SeatSetsSelectionWindow : Window
@@ -25,6 +26,13 @@ internal partial class SeatSetsSelectionWindow : Window
     {
         get => _viewModel.IsExport;
         set => _viewModel.IsExport = value;
+    }
+
+    /// <summary>是否为删除模式（设置页「删除数据」）。</summary>
+    public bool IsDelete
+    {
+        get => _viewModel.IsDelete;
+        set => _viewModel.IsDelete = value;
     }
 
     /// <summary>获取用户的类别选择结果。</summary>

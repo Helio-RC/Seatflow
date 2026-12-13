@@ -226,7 +226,7 @@
           <controls:HoldRepeatButton
             x:Name="GenerateButton"
             AutomationProperties.HelpText="{x:Static lang:Resources.Seating_GenerateHoldTip}"
-            AutomationProperties.Name="{x:Static lang:Resources.Nav_Seating}"
+            AutomationProperties.Name="{x:Static lang:Resources.Seating_Generate}"
             Classes="sf-btn sf-primary sf-hold"
             Classes.sf-icon="{Binding Layout.IsNarrow}"
             Command="{Binding GenerateSeatingCommand}"

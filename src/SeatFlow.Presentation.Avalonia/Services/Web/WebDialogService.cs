@@ -7,6 +7,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SeatFlow.Core.Models;
 using SeatFlow.Core.Models.SeatSets;
 using SeatFlow.Presentation.Avalonia.ViewModels;
 using SeatFlow.Presentation.Avalonia.Views;
@@ -125,6 +126,38 @@ public sealed class WebDialogService : IDialogService
             tcs.TrySetResult(confirmed ? viewModel.ToSelection() : null);
 
         // 与会话内其他 overlay 一致：令牌化浮层卡片承载内容
+        var panel = new Border { Child = content };
+        panel.Classes.Add("sf-modal");
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            host.DialogOverlayContent.Content = WrapOverlay(panel, host, 560, 640);
+            host.DialogOverlayHost.IsVisible = true;
+        });
+
+        var result = await tcs.Task;
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            host.DialogOverlayHost.IsVisible = false;
+            host.DialogOverlayContent.Content = null;
+        });
+        return result;
+    }
+
+    public async Task<DataDeletionSelection?> ShowDeleteDataSelectionAsync(CancellationToken ct = default)
+    {
+        var host = await ResolveHostAsync();
+        if (host is null) return null;
+
+        var tcs = new TaskCompletionSource<DataDeletionSelection?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var viewModel = new SeatSetsSelectionViewModel { IsDelete = true };
+
+        var content = new SeatSetsSelectionContent { DataContext = viewModel };
+        content.Completed += confirmed =>
+            tcs.TrySetResult(confirmed ? viewModel.ToDeletionSelection() : null);
+
         var panel = new Border { Child = content };
         panel.Classes.Add("sf-modal");
 

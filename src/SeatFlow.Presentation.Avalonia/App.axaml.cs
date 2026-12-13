@@ -801,7 +801,11 @@ namespace SeatFlow.Presentation.Avalonia
         /// 导入 SeatsSets 后刷新应用状态：重新加载设置、应用主题和语言、导航到主页。
         /// 确保导入的 AppSettings 立即生效，且所有页面数据反映最新状态。
         /// </summary>
-        internal static async Task RefreshAfterImportAsync(IServiceProvider serviceProvider)
+        /// <param name="navigateToWorkbench">
+        /// 是否在失效缓存后跳回排座工作台：.seatsets 导入后跳（数据来自外部文件，回到默认入口）；
+        /// 设置页「删除数据」传 false（留在当前页，用户还要看统计结果）。
+        /// </param>
+        internal static async Task RefreshAfterImportAsync(IServiceProvider serviceProvider, bool navigateToWorkbench = true)
         {
             try
             {
@@ -847,12 +851,14 @@ namespace SeatFlow.Presentation.Avalonia
                         await seatVm.RefreshDataAsync();
                 }
 
+                serviceProvider.GetService<VenueConfigurationViewModel>()?.InvalidateData();
                 serviceProvider.GetService<MemberManagementViewModel>()?.InvalidateData();
                 serviceProvider.GetService<StrategyConfigurationViewModel>()?.InvalidateData();
                 serviceProvider.GetService<SnapshotHistoryViewModel>()?.InvalidateData();
 
-                // 导航到默认入口（M3 起为排座工作台）
-                navigation.NavigateTo(PageKey.SeatingArrangement);
+                // 导航到默认入口（M3 起为排座工作台）；删除数据时留在当前页
+                if (navigateToWorkbench)
+                    navigation.NavigateTo(PageKey.SeatingArrangement);
             }
             catch (Exception ex)
             {

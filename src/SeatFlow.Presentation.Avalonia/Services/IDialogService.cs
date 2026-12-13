@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using SeatFlow.Core.Models;
 using SeatFlow.Core.Models.SeatSets;
 
 namespace SeatFlow.Presentation.Avalonia.Services;
@@ -28,4 +29,10 @@ public interface IDialogService
     /// <param name="available">导入模式下可用的类别（用于预填复选框）；导出模式传 null。</param>
     Task<SeatSetsExportSelection?> ShowSeatSetsSelectionAsync(
         bool isExport, SeatSetsExportSelection? available = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// 显示「删除数据」的范围选择对话框（复用数据类别选择 UI，仅暴露名单 / 会场 / 快照）；
+    /// 取消返回 <c>null</c>。
+    /// </summary>
+    Task<DataDeletionSelection?> ShowDeleteDataSelectionAsync(CancellationToken ct = default);
 }

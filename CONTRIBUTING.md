@@ -18,7 +18,8 @@ dotnet restore
 | `dotnet restore` | 还原 NuGet 依赖 |
 | `dotnet build` | 构建全部 9 个项目 |
 | `dotnet test` | 运行所有测试 |
-| `dotnet test --filter "FullyQualifiedName~TestName"` | 运行单个测试 |
+| `dotnet test --project <测试工程> --filter "FullyQualifiedName~XxxTests"` | 筛选测试（仅 Core / Application / Infrastructure，xunit.v3 4.x） |
+| `dotnet test --project tests/SeatFlow.Presentation.Tests --filter-class "*XxxTests*"` | 筛选测试（Presentation.Tests 锁定 xunit.v3 3.2.2，不认 `--filter`） |
 | `dotnet run --project src/SeatFlow.Desktop` | 启动桌面应用 |
 | `dotnet publish src/SeatFlow.Browser -c Release` | 发布浏览器版（WASM 静态站，前置 `dotnet workload install wasm-tools`） |
 

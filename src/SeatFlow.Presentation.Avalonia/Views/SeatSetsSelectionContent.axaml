@@ -21,7 +21,7 @@
       <Button
         x:Name="ConfirmButton"
         Classes="ActionButton"
-        Content="{x:Static lang:Resources.Common_OK}"
+        Content="{Binding ConfirmText}"
         IsDefault="True" />
     </StackPanel>
 
@@ -30,6 +30,14 @@
         Classes="body"
         FontWeight="SemiBold"
         Text="{Binding Title}"
+        TextWrapping="Wrap" />
+
+      <!--  删除模式：先讲清后果，再给勾选清单  -->
+      <TextBlock
+        Classes="body"
+        Foreground="{DynamicResource SfDangerBrush}"
+        IsVisible="{Binding ShowDeleteWarning}"
+        Text="{x:Static lang:Resources.Settings_DeleteDataWarning}"
         TextWrapping="Wrap" />
 
       <Button
@@ -41,11 +49,17 @@
 
       <Border Padding="16,12" Classes="Card">
         <StackPanel Spacing="8">
-          <CheckBox Content="{x:Static lang:Resources.SeatSets_AppSettings_Label}" IsChecked="{Binding IncludeAppSettings, Mode=TwoWay}" />
+          <CheckBox
+            Content="{x:Static lang:Resources.SeatSets_AppSettings_Label}"
+            IsChecked="{Binding IncludeAppSettings, Mode=TwoWay}"
+            IsVisible="{Binding ShowExtraCategories}" />
           <CheckBox Content="{x:Static lang:Resources.SeatSets_Venues_Label}" IsChecked="{Binding IncludeVenues, Mode=TwoWay}" />
           <CheckBox Content="{x:Static lang:Resources.SeatSets_Rosters_Label}" IsChecked="{Binding IncludeRosters, Mode=TwoWay}" />
           <CheckBox Content="{x:Static lang:Resources.SeatSets_Snapshots_Label}" IsChecked="{Binding IncludeSnapshots, Mode=TwoWay}" />
-          <CheckBox Content="{x:Static lang:Resources.SeatSets_StrategyConfig_Label}" IsChecked="{Binding IncludeStrategyConfig, Mode=TwoWay}" />
+          <CheckBox
+            Content="{x:Static lang:Resources.SeatSets_StrategyConfig_Label}"
+            IsChecked="{Binding IncludeStrategyConfig, Mode=TwoWay}"
+            IsVisible="{Binding ShowExtraCategories}" />
         </StackPanel>
       </Border>
     </StackPanel>

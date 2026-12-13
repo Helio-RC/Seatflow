@@ -315,6 +315,9 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     /// <summary>已加载过会场列表（页面缓存：再次进入不重复加载）。</summary>
     private bool _venuesLoaded;
 
+    /// <summary>失效会场列表缓存：导入/删除数据后强制下次进入重新加载。</summary>
+    public void InvalidateData() => _venuesLoaded = false;
+
     /// <summary>抑制加载/重置期间的状态跟踪（脏标记与预览触发）。</summary>
     private bool _suppressEditorTracking;
 

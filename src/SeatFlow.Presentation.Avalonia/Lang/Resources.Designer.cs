@@ -481,7 +481,17 @@ public class Resources
     public static string Settings_ConfirmClear => ResourceManager.GetString("Settings_ConfirmClear", Culture)!;
     public static string Settings_DataDir => ResourceManager.GetString("Settings_DataDir", Culture)!;
     public static string Settings_DataDirPlaceholder => ResourceManager.GetString("Settings_DataDirPlaceholder", Culture)!;
+    public static string Settings_DataStats => ResourceManager.GetString("Settings_DataStats", Culture)!;
+    public static string Settings_DataStatsFmt => ResourceManager.GetString("Settings_DataStatsFmt", Culture)!;
+    public static string Settings_DataStatsLoading => ResourceManager.GetString("Settings_DataStatsLoading", Culture)!;
     public static string Settings_DefaultZoom => ResourceManager.GetString("Settings_DefaultZoom", Culture)!;
+    public static string Settings_DeleteData => ResourceManager.GetString("Settings_DeleteData", Culture)!;
+    public static string Settings_DeleteDataConfirm => ResourceManager.GetString("Settings_DeleteDataConfirm", Culture)!;
+    public static string Settings_DeleteDataDoneFmt => ResourceManager.GetString("Settings_DeleteDataDoneFmt", Culture)!;
+    public static string Settings_DeleteDataFailed => ResourceManager.GetString("Settings_DeleteDataFailed", Culture)!;
+    public static string Settings_DeleteDataHint => ResourceManager.GetString("Settings_DeleteDataHint", Culture)!;
+    public static string Settings_DeleteDataTitle => ResourceManager.GetString("Settings_DeleteDataTitle", Culture)!;
+    public static string Settings_DeleteDataWarning => ResourceManager.GetString("Settings_DeleteDataWarning", Culture)!;
     public static string Settings_DirNotFound => ResourceManager.GetString("Settings_DirNotFound", Culture)!;
     public static string Settings_DirNotFoundFormat => ResourceManager.GetString("Settings_DirNotFoundFormat", Culture)!;
     public static string Settings_FolderFailed => ResourceManager.GetString("Settings_FolderFailed", Culture)!;

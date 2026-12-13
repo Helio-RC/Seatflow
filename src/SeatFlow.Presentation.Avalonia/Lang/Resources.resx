@@ -1430,8 +1430,38 @@
   <data name="Settings_DataDirPlaceholder" xml:space="preserve">
     <value>留空使用默认位置</value>
   </data>
+  <data name="Settings_DataStats" xml:space="preserve">
+    <value>数据统计</value>
+  </data>
+  <data name="Settings_DataStatsFmt" xml:space="preserve">
+    <value>名单 {0} 个 · 会场 {1} 个 · 历史快照 {2} 条</value>
+  </data>
+  <data name="Settings_DataStatsLoading" xml:space="preserve">
+    <value>正在统计…</value>
+  </data>
   <data name="Settings_DefaultZoom" xml:space="preserve">
     <value>座位图默认缩放</value>
+  </data>
+  <data name="Settings_DeleteData" xml:space="preserve">
+    <value>删除数据</value>
+  </data>
+  <data name="Settings_DeleteDataConfirm" xml:space="preserve">
+    <value>删除所选</value>
+  </data>
+  <data name="Settings_DeleteDataDoneFmt" xml:space="preserve">
+    <value>已删除：名单 {0} 个 · 会场 {1} 个 · 历史快照 {2} 条</value>
+  </data>
+  <data name="Settings_DeleteDataFailed" xml:space="preserve">
+    <value>删除数据失败</value>
+  </data>
+  <data name="Settings_DeleteDataHint" xml:space="preserve">
+    <value>删除名单、会场与历史快照；应用设置与策略配置会保留</value>
+  </data>
+  <data name="Settings_DeleteDataTitle" xml:space="preserve">
+    <value>选择要删除的数据</value>
+  </data>
+  <data name="Settings_DeleteDataWarning" xml:space="preserve">
+    <value>删除后无法恢复。勾选要删除的类别，再点「删除所选」。</value>
   </data>
   <data name="Settings_DirNotFound" xml:space="preserve">
     <value>目录不存在</value>

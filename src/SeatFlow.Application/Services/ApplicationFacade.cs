@@ -2221,6 +2221,74 @@ namespace SeatFlow.Application.Services
 
         #endregion
 
+        #region 数据统计与删除（设置页「存储」板块）
+
+        /// <inheritdoc />
+        public async Task<DataStatistics> GetDataStatisticsAsync(CancellationToken ct = default)
+        {
+            var rosters = await _datasetRepo.ListAsync(ct);
+            var venues = await _venueRepo.ListVenueSummariesAsync(ct);
+            var snapshots = await _snapshotRepository.ListAllAsync();
+
+            return new DataStatistics(rosters.Count, venues.Count, snapshots.Count);
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// 删除顺序固定为「快照 → 名单 → 会场」：先删引用会场/名单的记录，中途失败也只会留下
+        /// 仍在界面上可见的会场/名单，而不是指向已不存在数据的孤儿快照。
+        /// 走各仓储的删除 API（而不是直接删文件），保证仓储内部索引与删除动作一致。
+        /// </remarks>
+        public async Task<DataDeletionResult> DeleteDataAsync(DataDeletionSelection selection, CancellationToken ct = default)
+        {
+            ArgumentNullException.ThrowIfNull(selection);
+
+            var snapshots = 0;
+            var rosters = 0;
+            var venues = 0;
+
+            if (selection.Snapshots)
+            {
+                foreach (var snapshot in await _snapshotRepository.ListAllAsync())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await _snapshotRepository.DeleteAsync(snapshot.Id, ct);
+                    snapshots++;
+                }
+            }
+
+            if (selection.Rosters)
+            {
+                foreach (var dataset in await _datasetRepo.ListAsync(ct))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await _datasetRepo.DeleteAsync(dataset.Id, ct);
+                    rosters++;
+                }
+            }
+
+            if (selection.Venues)
+            {
+                foreach (var venueId in await _venueRepo.ListVenueIdsAsync(ct))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await _venueRepo.DeleteAsync(venueId, ct);
+                    venues++;
+                }
+            }
+
+            // 被删数据的当前工作区已无意义，回到空态避免继续基于失效会场/名单操作
+            ClearWorkspace();
+
+            logger.LogInformation(
+                "删除数据完成：名单 {Rosters} 个、会场 {Venues} 个、快照 {Snapshots} 条",
+                rosters, venues, snapshots);
+
+            return new DataDeletionResult(rosters, venues, snapshots);
+        }
+
+        #endregion
+
         #region SeatSets 数据包
 
         /// <inheritdoc />

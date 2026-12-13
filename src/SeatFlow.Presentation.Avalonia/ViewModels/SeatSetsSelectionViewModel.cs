@@ -6,9 +6,11 @@ using SeatFlow.Presentation.Avalonia.Services;
 namespace SeatFlow.Presentation.Avalonia.ViewModels;
 
 /// <summary>
-/// .seatsets 数据包导出/导入选择对话框的 ViewModel。
+/// .seatsets 数据包导出/导入选择对话框的 ViewModel（也用于设置页「删除数据」的范围选择）。
 /// 包含五个数据类别的复选框和一个全选/取消全选命令。
-/// 区分导出模式（IsExport=true）和导入模式（IsExport=false）。
+/// 区分导出（IsExport=true）/ 导入（IsExport=false）/ 删除（IsDelete=true）三种模式：
+/// 删除模式下只暴露名单 / 会场 / 快照三类，隐藏「应用设置」「策略配置」，
+/// 并换成删除标题、警示语与「删除所选」确认按钮。
 /// </summary>
 public partial class SeatSetsSelectionViewModel : ViewModelBase
 {
@@ -35,24 +37,45 @@ public partial class SeatSetsSelectionViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(Title))]
     public partial bool IsExport { get; set; } = true;
 
+    /// <summary>是否为删除模式（设置页「删除数据」）：只保留名单 / 会场 / 快照三类。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title))]
+    [NotifyPropertyChangedFor(nameof(ConfirmText))]
+    [NotifyPropertyChangedFor(nameof(ShowExtraCategories))]
+    [NotifyPropertyChangedFor(nameof(ShowDeleteWarning))]
+    public partial bool IsDelete { get; set; }
+
     /// <summary>对话框标题。</summary>
-    public string Title => IsExport
-        ? Resources.SeatSets_ExportTitle
-        : Resources.SeatSets_ImportTitle;
+    public string Title => IsDelete
+        ? Resources.Settings_DeleteDataTitle
+        : IsExport
+            ? Resources.SeatSets_ExportTitle
+            : Resources.SeatSets_ImportTitle;
+
+    /// <summary>确认按钮文案：删除模式明确写「删除所选」，其余为「确定」。</summary>
+    public string ConfirmText => IsDelete ? Resources.Settings_DeleteDataConfirm : Resources.Common_OK;
+
+    /// <summary>是否显示「应用设置」「策略配置」两个类别（删除模式下不显示：它们不在删除范围内）。</summary>
+    public bool ShowExtraCategories => !IsDelete;
+
+    /// <summary>是否显示「删除后无法恢复」警示（仅删除模式）。</summary>
+    public bool ShowDeleteWarning => IsDelete;
 
     /// <summary>全选/取消全选按钮文本。</summary>
     [ObservableProperty]
     public partial string ToggleAllText { get; set; } = Resources.SeatSets_DeselectAll;
 
-    /// <summary>是否所有类别都已选中。</summary>
-    public bool IsAllSelected =>
-        IncludeAppSettings && IncludeVenues && IncludeRosters
-        && IncludeSnapshots && IncludeStrategyConfig;
+    /// <summary>是否所有（当前模式可见的）类别都已选中。</summary>
+    public bool IsAllSelected => IsDelete
+        ? IncludeRosters && IncludeVenues && IncludeSnapshots
+        : IncludeAppSettings && IncludeVenues && IncludeRosters
+          && IncludeSnapshots && IncludeStrategyConfig;
 
-    /// <summary>是否有任何类别被选中。</summary>
-    public bool IsAnySelected =>
-        IncludeAppSettings || IncludeVenues || IncludeRosters
-        || IncludeSnapshots || IncludeStrategyConfig;
+    /// <summary>是否有任何（当前模式可见的）类别被选中。</summary>
+    public bool IsAnySelected => IsDelete
+        ? IncludeRosters || IncludeVenues || IncludeSnapshots
+        : IncludeAppSettings || IncludeVenues || IncludeRosters
+          || IncludeSnapshots || IncludeStrategyConfig;
 
     /// <summary>
     /// 根据可用类别更新复选框状态。用于导入模式下预填。
@@ -68,6 +91,10 @@ public partial class SeatSetsSelectionViewModel : ViewModelBase
         IncludeStrategyConfig = strategyConfig;
         UpdateToggleAllText();
     }
+
+    /// <summary>构建删除范围（仅删除模式下使用）。</summary>
+    public Core.Models.DataDeletionSelection ToDeletionSelection()
+        => new(IncludeRosters, IncludeVenues, IncludeSnapshots);
 
     /// <summary>
     /// 构建用户选择的数据类别对象。
@@ -85,11 +112,21 @@ public partial class SeatSetsSelectionViewModel : ViewModelBase
     private void ToggleAll()
     {
         bool all = IsAllSelected;
-        IncludeAppSettings = !all;
-        IncludeVenues = !all;
-        IncludeRosters = !all;
-        IncludeSnapshots = !all;
-        IncludeStrategyConfig = !all;
+        if (IsDelete)
+        {
+            IncludeVenues = !all;
+            IncludeRosters = !all;
+            IncludeSnapshots = !all;
+        }
+        else
+        {
+            IncludeAppSettings = !all;
+            IncludeVenues = !all;
+            IncludeRosters = !all;
+            IncludeSnapshots = !all;
+            IncludeStrategyConfig = !all;
+        }
+
         UpdateToggleAllText();
     }
 
@@ -98,6 +135,22 @@ public partial class SeatSetsSelectionViewModel : ViewModelBase
     partial void OnIncludeRostersChanged(bool value) => UpdateToggleAllText();
     partial void OnIncludeSnapshotsChanged(bool value) => UpdateToggleAllText();
     partial void OnIncludeStrategyConfigChanged(bool value) => UpdateToggleAllText();
+
+    /// <summary>
+    /// 进入删除模式时的默认勾选：三类业务数据全选，两个不参与删除的类别清空
+    /// （沿用导出模式的默认值会让人误以为设置也会被删掉）。
+    /// </summary>
+    partial void OnIsDeleteChanged(bool value)
+    {
+        if (!value) return;
+
+        IncludeRosters = true;
+        IncludeVenues = true;
+        IncludeSnapshots = true;
+        IncludeAppSettings = false;
+        IncludeStrategyConfig = false;
+        UpdateToggleAllText();
+    }
 
     private void UpdateToggleAllText()
     {

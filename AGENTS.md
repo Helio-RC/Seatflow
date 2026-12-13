@@ -14,9 +14,15 @@
 ```bash
 dotnet build                                   # 构建全部项目（SeatFlow.slnx，需 .NET 10 SDK）
 dotnet test                                    # 全部测试（xUnit v3 + Microsoft.Testing.Platform）
-dotnet test --filter "FullyQualifiedName~Xxx"  # 单个测试
+dotnet test --project <测试工程> --filter "FullyQualifiedName~Xxx"  # 筛选测试（见下，仅 xunit.v3 4.x 工程）
+dotnet test --project tests/SeatFlow.Presentation.Tests --filter-class "*XxxTests*"  # Presentation.Tests 专用写法
 dotnet run --project src/SeatFlow.Desktop      # 启动桌面应用
 ```
+
+**筛选语法按工程分两种**（`global.json` 的 `test.runner = Microsoft.Testing.Platform`，SDK 10 原生 MTP 模式，
+不要加 `--` 分隔符）：`Core/Application/Infrastructure.Tests`（xunit.v3 4.0.4）用
+`--filter "FullyQualifiedName~Xxx"`；`SeatFlow.Presentation.Tests`（锁定 xunit.v3 3.2.2）**不认 `--filter`**，
+用 `--filter-class "*XxxTests*"` / `--filter-method "*用例名*"`。裸 `dotnet test` 不带 `--project` 会跑全量。
 
 **测试栈**：4 个项目 —— `*.Core.Tests` / `*.Application.Tests` / `*.Infrastructure.Tests`（xunit.v3 4.0.4）
 + `SeatFlow.Presentation.Tests`（Headless UI，**锁定 xunit.v3 3.2.2**，4.0.x 会 `MissingMethodException`；
