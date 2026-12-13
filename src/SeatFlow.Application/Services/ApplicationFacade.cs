@@ -2228,9 +2228,9 @@ namespace SeatFlow.Application.Services
         {
             var rosters = await _datasetRepo.ListAsync(ct);
             var venues = await _venueRepo.ListVenueSummariesAsync(ct);
-            var snapshots = await _snapshotRepository.ListAllAsync();
+            var snapshotCount = await _snapshotRepository.CountAsync(ct);
 
-            return new DataStatistics(rosters.Count, venues.Count, snapshots.Count);
+            return new DataStatistics(rosters.Count, venues.Count, snapshotCount);
         }
 
         /// <inheritdoc />
@@ -2249,10 +2249,11 @@ namespace SeatFlow.Application.Services
 
             if (selection.Snapshots)
             {
-                foreach (var snapshot in await _snapshotRepository.ListAllAsync())
+                // 只要 id：反序列化整份快照（内嵌布局）在这里没有意义
+                foreach (var snapshotId in await _snapshotRepository.ListIdsAsync(ct))
                 {
                     ct.ThrowIfCancellationRequested();
-                    await _snapshotRepository.DeleteAsync(snapshot.Id, ct);
+                    await _snapshotRepository.DeleteAsync(snapshotId, ct);
                     snapshots++;
                 }
             }

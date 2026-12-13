@@ -105,14 +105,9 @@ public sealed class WebDialogService : IDialogService
     private async Task ShowAsync(string title, string message, DialogKind kind)
         => await ShowCoreAsync(title, message, kind);
 
-    public async Task<SeatSetsExportSelection?> ShowSeatSetsSelectionAsync(
+    public Task<SeatSetsExportSelection?> ShowSeatSetsSelectionAsync(
         bool isExport, SeatSetsExportSelection? available = null, CancellationToken ct = default)
     {
-        var host = await ResolveHostAsync();
-        if (host is null) return null;
-
-        var tcs = new TaskCompletionSource<SeatSetsExportSelection?>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
         var viewModel = new SeatSetsSelectionViewModel { IsExport = isExport };
         if (!isExport && available is not null)
         {
@@ -121,9 +116,30 @@ public sealed class WebDialogService : IDialogService
                 available.IncludeSnapshots, available.IncludeStrategyConfig);
         }
 
+        return ShowSeatSetsSelectionCoreAsync(viewModel, vm => vm.ToSelection(), ct);
+    }
+
+    public Task<DataDeletionSelection?> ShowDeleteDataSelectionAsync(CancellationToken ct = default)
+        => ShowSeatSetsSelectionCoreAsync(
+            new SeatSetsSelectionViewModel { IsDelete = true }, vm => vm.ToDeletionSelection(), ct);
+
+    /// <summary>
+    /// 浏览器端类别选择 overlay 的公共实现（导出 / 导入 / 删除三种模式共用同一 UI 与生命周期）：
+    /// 挂到 <c>DialogOverlayHost</c>，等待用户确认/取消后清理浮层。
+    /// </summary>
+    private async Task<TResult?> ShowSeatSetsSelectionCoreAsync<TResult>(
+        SeatSetsSelectionViewModel viewModel,
+        Func<SeatSetsSelectionViewModel, TResult> buildResult,
+        CancellationToken ct)
+        where TResult : class
+    {
+        var host = await ResolveHostAsync();
+        if (host is null) return null;
+
+        var tcs = new TaskCompletionSource<TResult?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         var content = new SeatSetsSelectionContent { DataContext = viewModel };
-        content.Completed += confirmed =>
-            tcs.TrySetResult(confirmed ? viewModel.ToSelection() : null);
+        content.Completed += confirmed => tcs.TrySetResult(confirmed ? buildResult(viewModel) : null);
 
         // 与会话内其他 overlay 一致：令牌化浮层卡片承载内容
         var panel = new Border { Child = content };
@@ -135,46 +151,21 @@ public sealed class WebDialogService : IDialogService
             host.DialogOverlayHost.IsVisible = true;
         });
 
-        var result = await tcs.Task;
+        // 调用方取消（如离开页面）时按「取消」收尾，避免 overlay 永久挂在那里
+        await using var registration = ct.Register(() => tcs.TrySetResult(null));
 
-        await Dispatcher.UIThread.InvokeAsync(() =>
+        try
         {
-            host.DialogOverlayHost.IsVisible = false;
-            host.DialogOverlayContent.Content = null;
-        });
-        return result;
-    }
-
-    public async Task<DataDeletionSelection?> ShowDeleteDataSelectionAsync(CancellationToken ct = default)
-    {
-        var host = await ResolveHostAsync();
-        if (host is null) return null;
-
-        var tcs = new TaskCompletionSource<DataDeletionSelection?>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var viewModel = new SeatSetsSelectionViewModel { IsDelete = true };
-
-        var content = new SeatSetsSelectionContent { DataContext = viewModel };
-        content.Completed += confirmed =>
-            tcs.TrySetResult(confirmed ? viewModel.ToDeletionSelection() : null);
-
-        var panel = new Border { Child = content };
-        panel.Classes.Add("sf-modal");
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
+            return await tcs.Task;
+        }
+        finally
         {
-            host.DialogOverlayContent.Content = WrapOverlay(panel, host, 560, 640);
-            host.DialogOverlayHost.IsVisible = true;
-        });
-
-        var result = await tcs.Task;
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            host.DialogOverlayHost.IsVisible = false;
-            host.DialogOverlayContent.Content = null;
-        });
-        return result;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                host.DialogOverlayHost.IsVisible = false;
+                host.DialogOverlayContent.Content = null;
+            });
+        }
     }
 
     private Task<MainView?> ResolveHostAsync()

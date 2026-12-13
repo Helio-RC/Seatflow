@@ -49,6 +49,30 @@ public class SeatingSnapshotRepositoryTests : IDisposable
         list[0].LayoutId.Should().Be("venue1");
     }
 
+    /// <summary>
+    /// 计数与 id 列举只走目录索引，不反序列化快照（快照内嵌整份布局，量大时读内容很贵）；
+    /// 删除后两者都要跟着变。
+    /// </summary>
+    [Fact]
+    public async Task CountAsync_与ListIdsAsync_只列举文件且随删除更新()
+    {
+        var repo = new SeatingSnapshotRepository(_testDir, new FileMigrationService([]));
+        var snap1 = new SeatingSnapshot { LayoutId = "venue1" };
+        var snap2 = new SeatingSnapshot { LayoutId = "venue2" };
+        await repo.SaveAsync(snap1, TestContext.Current.CancellationToken);
+        await repo.SaveAsync(snap2, TestContext.Current.CancellationToken);
+
+        (await repo.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+        (await repo.ListIdsAsync(TestContext.Current.CancellationToken))
+            .Should().BeEquivalentTo(new[] { snap1.Id, snap2.Id });
+
+        await repo.DeleteAsync(snap1.Id, TestContext.Current.CancellationToken);
+
+        (await repo.CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+        (await repo.ListIdsAsync(TestContext.Current.CancellationToken))
+            .Should().BeEquivalentTo(new[] { snap2.Id });
+    }
+
     [Fact]
     public async Task DeleteAsync_ShouldRemoveFile()
     {

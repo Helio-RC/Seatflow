@@ -123,6 +123,10 @@ public class DialogService : IDialogService
         }
 
         DialogSizing.ClampToOwner(dialog, window);
+        await using var registration = ct.Register(() =>
+        {
+            if (dialog.IsVisible) dialog.Close(false);
+        });
         var confirmed = await dialog.ShowDialog<bool>(window);
         return confirmed ? dialog.ViewModel.ToSelection() : null;
     }
@@ -137,6 +141,10 @@ public class DialogService : IDialogService
 
         var dialog = new SeatSetsSelectionWindow { IsDelete = true };
         DialogSizing.ClampToOwner(dialog, window);
+        await using var registration = ct.Register(() =>
+        {
+            if (dialog.IsVisible) dialog.Close(false);
+        });
         var confirmed = await dialog.ShowDialog<bool>(window);
         return confirmed ? dialog.ViewModel.ToDeletionSelection() : null;
     }

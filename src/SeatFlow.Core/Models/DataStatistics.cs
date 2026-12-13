@@ -17,7 +17,7 @@ public sealed record DataStatistics(int RosterCount, int VenueCount, int Snapsho
 public sealed record DataDeletionSelection(bool Rosters, bool Venues, bool Snapshots)
 {
     /// <summary>是否至少选中一个类别。</summary>
-    public bool Any => Rosters || Venues || Snapshots;
+    public bool HasSelection => Rosters || Venues || Snapshots;
 
     /// <summary>全部类别。</summary>
     public static DataDeletionSelection All { get; } = new(true, true, true);

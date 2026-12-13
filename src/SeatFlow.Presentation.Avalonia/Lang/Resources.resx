@@ -1439,6 +1439,9 @@
   <data name="Settings_DataStatsLoading" xml:space="preserve">
     <value>正在统计…</value>
   </data>
+  <data name="Settings_DataStatsUnavailable" xml:space="preserve">
+    <value>统计不可用</value>
+  </data>
   <data name="Settings_DefaultZoom" xml:space="preserve">
     <value>座位图默认缩放</value>
   </data>
@@ -1457,11 +1460,17 @@
   <data name="Settings_DeleteDataHint" xml:space="preserve">
     <value>删除名单、会场与历史快照；应用设置与策略配置会保留</value>
   </data>
+  <data name="Settings_DeleteDataPartialFailed" xml:space="preserve">
+    <value>删除过程中出错，部分数据可能已被删除；统计已刷新，请检查后重试。</value>
+  </data>
   <data name="Settings_DeleteDataTitle" xml:space="preserve">
     <value>选择要删除的数据</value>
   </data>
   <data name="Settings_DeleteDataWarning" xml:space="preserve">
     <value>删除后无法恢复。勾选要删除的类别，再点「删除所选」。</value>
+  </data>
+  <data name="Settings_Deleting" xml:space="preserve">
+    <value>正在删除数据…</value>
   </data>
   <data name="Settings_DirNotFound" xml:space="preserve">
     <value>目录不存在</value>

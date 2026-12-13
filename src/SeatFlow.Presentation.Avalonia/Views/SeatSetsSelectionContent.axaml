@@ -18,11 +18,13 @@
         x:Name="CancelButton"
         Classes="ActionCancel"
         Content="{x:Static lang:Resources.Common_Cancel}" />
+      <!--  删除模式不给默认按钮：对话框一打开按 Enter 不该触发不可恢复的删除  -->
       <Button
         x:Name="ConfirmButton"
         Classes="ActionButton"
         Content="{Binding ConfirmText}"
-        IsDefault="True" />
+        IsDefault="{Binding !IsDelete}"
+        IsEnabled="{Binding IsAnySelected}" />
     </StackPanel>
 
     <StackPanel Spacing="12">

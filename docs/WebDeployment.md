@@ -172,8 +172,8 @@ Service Worker 自身与 manifest 必须可重校验：`/sw.js`、`/manifest.web
 | 对话框 | 模态 Window | 窗口内 overlay |
 | 换页动画 | 淡出/淡入（`MainShellViewModel.RunTransitionAsync`） | 直接切换（禁用动画，降低 WASM 渲染开销） |
 
-Web 版在设置页隐藏"更新卡片"与"存储卡片"（路径概念不适用）；
-导出菜单隐藏 PDF/图片格式。
+Web 版在设置页隐藏"更新卡片"，并隐藏"存储"卡片里的**数据目录**一行（本地路径概念不适用）；
+快照上限、数据统计与"删除数据"两端都可用。导出菜单隐藏 PDF/图片格式。
 
 ## 移动端（手机浏览器）
 

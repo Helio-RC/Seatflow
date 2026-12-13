@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SeatFlow.Core.Models;
 using SeatFlow.Presentation.Avalonia.Lang;
 using SeatFlow.Presentation.Avalonia.Services;
 
@@ -18,18 +19,28 @@ public partial class SeatSetsSelectionViewModel : ViewModelBase
     public SeatSetsSelectionViewModel(IDialogService? dialog = null) : base(dialog ?? NullDialogService.Instance) { }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllSelected))]
+    [NotifyPropertyChangedFor(nameof(IsAnySelected))]
     public partial bool IncludeAppSettings { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllSelected))]
+    [NotifyPropertyChangedFor(nameof(IsAnySelected))]
     public partial bool IncludeVenues { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllSelected))]
+    [NotifyPropertyChangedFor(nameof(IsAnySelected))]
     public partial bool IncludeRosters { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllSelected))]
+    [NotifyPropertyChangedFor(nameof(IsAnySelected))]
     public partial bool IncludeSnapshots { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllSelected))]
+    [NotifyPropertyChangedFor(nameof(IsAnySelected))]
     public partial bool IncludeStrategyConfig { get; set; } = true;
 
     /// <summary>是否为导出模式（false 表示导入模式）。</summary>
@@ -43,9 +54,11 @@ public partial class SeatSetsSelectionViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ConfirmText))]
     [NotifyPropertyChangedFor(nameof(ShowExtraCategories))]
     [NotifyPropertyChangedFor(nameof(ShowDeleteWarning))]
+    [NotifyPropertyChangedFor(nameof(IsAllSelected))]
+    [NotifyPropertyChangedFor(nameof(IsAnySelected))]
     public partial bool IsDelete { get; set; }
 
-    /// <summary>对话框标题。</summary>
+    /// <summary>对话框标题。删除优先：IsDelete 与 IsExport 同时为 true 时按删除处理。</summary>
     public string Title => IsDelete
         ? Resources.Settings_DeleteDataTitle
         : IsExport
@@ -93,7 +106,7 @@ public partial class SeatSetsSelectionViewModel : ViewModelBase
     }
 
     /// <summary>构建删除范围（仅删除模式下使用）。</summary>
-    public Core.Models.DataDeletionSelection ToDeletionSelection()
+    public DataDeletionSelection ToDeletionSelection()
         => new(IncludeRosters, IncludeVenues, IncludeSnapshots);
 
     /// <summary>

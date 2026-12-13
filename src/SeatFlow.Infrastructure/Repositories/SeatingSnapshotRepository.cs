@@ -157,6 +157,24 @@ namespace SeatFlow.Infrastructure.Repositories
             return [.. snapshots.OrderByDescending(s => s.CreatedAt)];
         }
 
+        public async Task<int> CountAsync(CancellationToken ct = default)
+        {
+            await EnsureIndexAsync(ct);
+            lock (_indexLock)
+            {
+                return _index.Count;
+            }
+        }
+
+        public async Task<IReadOnlyList<string>> ListIdsAsync(CancellationToken ct = default)
+        {
+            await EnsureIndexAsync(ct);
+            lock (_indexLock)
+            {
+                return [.. _index.Keys];
+            }
+        }
+
         public async Task DeleteAsync(string id, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();

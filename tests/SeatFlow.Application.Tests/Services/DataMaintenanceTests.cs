@@ -54,15 +54,6 @@ public class DataMaintenanceTests
         return (facade, snapshots, venues, datasets);
     }
 
-    private static SeatingSnapshot Snapshot(string id) => new()
-    {
-        Id = id,
-        LayoutId = "v1",
-        Description = "s",
-        CreatedAt = DateTime.UtcNow,
-        SeatAssignments = []
-    };
-
     private static StudentDatasetInfo Dataset(string id) => new() { Id = id, Name = id };
 
     private static VenueSummary Venue(string id) => new(id, id);
@@ -75,8 +66,7 @@ public class DataMaintenanceTests
             .Returns(Task.FromResult<IReadOnlyList<StudentDatasetInfo>>([Dataset("d1"), Dataset("d2")]));
         venues.ListVenueSummariesAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<VenueSummary>>([Venue("v1"), Venue("v2"), Venue("v3")]));
-        snapshots.ListAllAsync()
-            .Returns(Task.FromResult<IReadOnlyList<SeatingSnapshot>>([Snapshot("s1")]));
+        snapshots.CountAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(1));
 
         var stats = await facade.GetDataStatisticsAsync(CancellationToken.None);
 
@@ -91,8 +81,8 @@ public class DataMaintenanceTests
             .Returns(Task.FromResult<IReadOnlyList<StudentDatasetInfo>>([Dataset("d1"), Dataset("d2")]));
         venues.ListVenueIdsAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IEnumerable<string>>(["v1"]));
-        snapshots.ListAllAsync()
-            .Returns(Task.FromResult<IReadOnlyList<SeatingSnapshot>>([Snapshot("s1"), Snapshot("s2")]));
+        snapshots.ListIdsAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["s1", "s2"]));
 
         // 名单不删：会场 + 快照
         var result = await facade.DeleteDataAsync(
@@ -118,8 +108,8 @@ public class DataMaintenanceTests
             .Returns(Task.FromResult<IReadOnlyList<StudentDatasetInfo>>([Dataset("d1")]));
         venues.ListVenueIdsAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IEnumerable<string>>(["v1"]));
-        snapshots.ListAllAsync()
-            .Returns(Task.FromResult<IReadOnlyList<SeatingSnapshot>>([Snapshot("s1")]));
+        snapshots.ListIdsAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<string>>(["s1"]));
 
         snapshots.When(s => s.DeleteAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()))
             .Do(_ => order.Add("snapshot"));
@@ -143,7 +133,7 @@ public class DataMaintenanceTests
             CancellationToken.None);
 
         result.Total.Should().Be(0);
-        snapshots.DidNotReceive().ListAllAsync();
+        await snapshots.DidNotReceive().ListIdsAsync(Arg.Any<CancellationToken>());
         await venues.DidNotReceive().ListVenueIdsAsync(Arg.Any<CancellationToken>());
         await datasets.DidNotReceive().ListAsync(Arg.Any<CancellationToken>());
     }

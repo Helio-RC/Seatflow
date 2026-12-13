@@ -113,18 +113,24 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
     [NotifyPropertyChangedFor(nameof(CanDeleteData))]
     public partial int SnapshotCount { get; set; }
 
+    /// <summary>统计状态：未取到 / 已加载 / 加载失败（失败时不能一直显示「正在统计…」）。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatisticsText))]
     [NotifyPropertyChangedFor(nameof(CanDeleteData))]
-    public partial bool StatisticsLoaded { get; set; }
+    public partial DataStatisticsState StatisticsState { get; set; }
 
-    /// <summary>是否还有可删的数据（统计取不到时保持可用，避免误判成「无数据」）。</summary>
-    public bool CanDeleteData => !StatisticsLoaded || (RosterCount + VenueCount + SnapshotCount) > 0;
+    /// <summary>是否还有可删的数据（统计不可用时保持可用，避免把「读不到」误判成「没有数据」）。</summary>
+    public bool CanDeleteData => StatisticsState != DataStatisticsState.Loaded
+        || (RosterCount + VenueCount + SnapshotCount) > 0;
 
-    /// <summary>「存储」板块的一行统计文案；未取到统计时显示占位。</summary>
-    public string StatisticsText => StatisticsLoaded
-        ? string.Format(Resources.Settings_DataStatsFmt, RosterCount, VenueCount, SnapshotCount)
-        : Resources.Settings_DataStatsLoading;
+    /// <summary>「存储」板块的一行统计文案。</summary>
+    public string StatisticsText => StatisticsState switch
+    {
+        DataStatisticsState.Loaded =>
+            string.Format(Resources.Settings_DataStatsFmt, RosterCount, VenueCount, SnapshotCount),
+        DataStatisticsState.Failed => Resources.Settings_DataStatsUnavailable,
+        _ => Resources.Settings_DataStatsLoading
+    };
 
     [ObservableProperty]
     public partial bool IsSaving { get; set; }
@@ -703,11 +709,11 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
             RosterCount = stats.RosterCount;
             VenueCount = stats.VenueCount;
             SnapshotCount = stats.SnapshotCount;
-            StatisticsLoaded = true;
+            StatisticsState = DataStatisticsState.Loaded;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            StatisticsLoaded = false;
+            StatisticsState = DataStatisticsState.Failed;
             _logger?.LogWarning(ex, "读取数据统计失败");
         }
     }
@@ -722,9 +728,10 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
         try
         {
             var selection = await _dialog.ShowDeleteDataSelectionAsync(ct);
-            if (selection is null || !selection.Any)
+            if (selection is null || !selection.HasSelection)
                 return;
 
+            StatusMessage = Resources.Settings_Deleting;
             var result = await _facade.DeleteDataAsync(selection, ct);
             await RefreshDataStatisticsAsync(ct);
 
@@ -742,13 +749,19 @@ public partial class SettingsViewModel : ViewModelBase, IFileDropHandler, IPageL
         }
         catch (Exception ex) when (ex is TaskCanceledException or OperationCanceledException)
         {
+            // 取消也可能发生在已删掉一部分之后：统计要在 finally 里对齐真实剩余量
             _logger?.LogDebug(ex, "删除数据已取消");
         }
         catch (Exception ex)
         {
             StatusMessage = Resources.Settings_DeleteDataFailed;
             _logger?.LogError(ex, "删除数据失败");
-            await _dialog.ShowErrorAsync(Resources.Settings_DeleteData, Resources.Settings_DeleteDataFailed);
+            await _dialog.ShowErrorAsync(Resources.Settings_DeleteData, Resources.Settings_DeleteDataPartialFailed);
+        }
+        finally
+        {
+            // 成功 / 失败 / 取消都刷新：删除是逐条循环，中途停下时前面的已经删掉了
+            await RefreshDataStatisticsAsync(CancellationToken.None);
         }
     }
 

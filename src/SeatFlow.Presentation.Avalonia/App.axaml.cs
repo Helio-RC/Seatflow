@@ -798,8 +798,9 @@ namespace SeatFlow.Presentation.Avalonia
         }
 
         /// <summary>
-        /// 导入 SeatsSets 后刷新应用状态：重新加载设置、应用主题和语言、导航到主页。
-        /// 确保导入的 AppSettings 立即生效，且所有页面数据反映最新状态。
+        /// 数据被外部改动后刷新应用状态（.seatsets 导入、设置页删除数据共用）：
+        /// 重新加载设置、应用主题和语言、失效各页列表缓存；<paramref name="navigateToWorkbench"/>
+        /// 为 true 时再跳回排座工作台（导入用），false 时留在当前页（删除数据用）。
         /// </summary>
         /// <param name="navigateToWorkbench">
         /// 是否在失效缓存后跳回排座工作台：.seatsets 导入后跳（数据来自外部文件，回到默认入口）；

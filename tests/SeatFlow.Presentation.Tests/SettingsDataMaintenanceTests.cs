@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -71,6 +72,32 @@ public class SettingsDataMaintenanceTests
         return (vm, facade, dialog);
     }
 
+    /// <summary>用现成的 facade / dialog 替身装配 VM（provider 只喂缓存失效路径需要的最小服务）。</summary>
+    private static (SettingsViewModel Vm, IApplicationFacade Facade, IDialogService Dialog) CreateVmWithFacade(
+        IApplicationFacade facade, IDialogService? dialog = null)
+    {
+        var provider = Substitute.For<IServiceProvider>();
+        provider.GetService(typeof(IApplicationFacade)).Returns(facade);
+        provider.GetService(typeof(INavigationService)).Returns(Substitute.For<INavigationService>());
+        provider.GetService(typeof(ILogger<AvaloniaApp>)).Returns(Substitute.For<ILogger<AvaloniaApp>>());
+
+        var dialogService = dialog ?? Substitute.For<IDialogService>();
+        var vm = new SettingsViewModel(
+            facade,
+            dialogService,
+            Substitute.For<IOobeService>(),
+            Substitute.For<IFileService>(),
+            Substitute.For<ITelemetryService>(),
+            Substitute.For<IUpdateService>(),
+            Substitute.For<IUrlOpener>(),
+            provider,
+            new KeyboardShortcutHandler(),
+            new DialogGate(),
+            new ShellLayoutService());
+
+        return (vm, facade, dialogService);
+    }
+
     [AvaloniaFact]
     public async Task 进入设置页_显示名单与会场与快照条数()
     {
@@ -78,7 +105,7 @@ public class SettingsDataMaintenanceTests
 
         await vm.OnEnterAsync(CancellationToken.None);
 
-        vm.StatisticsLoaded.Should().BeTrue("统计应已取到");
+        vm.StatisticsState.Should().Be(DataStatisticsState.Loaded, "统计应已取到");
         vm.StatisticsText.Should().Be(string.Format(Resources.Settings_DataStatsFmt, 3, 2, 41));
     }
 
@@ -126,6 +153,122 @@ public class SettingsDataMaintenanceTests
         await facade.DidNotReceive().DeleteDataAsync(
             Arg.Any<DataDeletionSelection>(), Arg.Any<CancellationToken>());
         await dialog.DidNotReceive().ShowInfoAsync(Arg.Any<string>(), Arg.Any<string>());
+    }
+
+    [AvaloniaFact]
+    public async Task 统计读取失败_显示不可用而不是一直加载中()
+    {
+        var facade = Substitute.For<IApplicationFacade>();
+        facade.LoadAppSettingsAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AppSettings()));
+        facade.GetDataStatisticsAsync(Arg.Any<CancellationToken>())
+            .Returns<Task<DataStatistics>>(_ => throw new InvalidOperationException("boom"));
+
+        var (vm, _, _) = CreateVmWithFacade(facade);
+        await vm.OnEnterAsync(CancellationToken.None);
+
+        vm.StatisticsState.Should().Be(DataStatisticsState.Failed);
+        vm.StatisticsText.Should().Be(Resources.Settings_DataStatsUnavailable);
+        vm.CanDeleteData.Should().BeTrue("读不到统计不等于没有数据，删除入口保持可用");
+    }
+
+    [AvaloniaFact]
+    public async Task 删除中途失败_仍刷新统计并提示可能已部分删除()
+    {
+        var facade = Substitute.For<IApplicationFacade>();
+        facade.LoadAppSettingsAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AppSettings()));
+
+        var currentStats = new DataStatistics(3, 2, 41);
+        facade.GetDataStatisticsAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(currentStats));
+        facade.DeleteDataAsync(Arg.Any<DataDeletionSelection>(), Arg.Any<CancellationToken>())
+            .Returns<Task<DataDeletionResult>>(_ =>
+            {
+                // 快照已经删掉一半后失败
+                currentStats = new DataStatistics(3, 2, 20);
+                throw new IOException("disk");
+            });
+
+        var dialog = Substitute.For<IDialogService>();
+        dialog.ShowDeleteDataSelectionAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<DataDeletionSelection?>(DataDeletionSelection.All));
+
+        var (vm, _, _) = CreateVmWithFacade(facade, dialog);
+        await vm.DeleteDataCommand.ExecuteAsync(null);
+
+        vm.StatisticsText.Should().Be(string.Format(Resources.Settings_DataStatsFmt, 3, 2, 20),
+            "失败路径也要把统计刷到真实剩余量");
+        vm.StatusMessage.Should().Be(Resources.Settings_DeleteDataFailed);
+        await dialog.Received(1).ShowErrorAsync(
+            Resources.Settings_DeleteData, Resources.Settings_DeleteDataPartialFailed);
+    }
+
+    /// <summary>
+    /// 删除数据后复用「数据变更刷新」但不跳回工作台（导入才跳），避免把用户从设置页踢走。
+    /// </summary>
+    [AvaloniaFact]
+    public async Task 数据变更刷新_删除场景不导航_导入场景导航()
+    {
+        IApplicationFacade BuildFacade()
+        {
+            var facade = Substitute.For<IApplicationFacade>();
+            facade.LoadAppSettingsAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(new AppSettings()));
+            return facade;
+        }
+
+        var keepPageFacade = BuildFacade();
+        var keepPageNav = Substitute.For<INavigationService>();
+        var keepPageProvider = Substitute.For<IServiceProvider>();
+        keepPageProvider.GetService(typeof(IApplicationFacade)).Returns(keepPageFacade);
+        keepPageProvider.GetService(typeof(INavigationService)).Returns(keepPageNav);
+
+        await AvaloniaApp.RefreshAfterImportAsync(keepPageProvider, navigateToWorkbench: false);
+        keepPageNav.DidNotReceive().NavigateTo(Arg.Any<PageKey>());
+
+        var navigateFacade = BuildFacade();
+        var navigateNav = Substitute.For<INavigationService>();
+        var navigateProvider = Substitute.For<IServiceProvider>();
+        navigateProvider.GetService(typeof(IApplicationFacade)).Returns(navigateFacade);
+        navigateProvider.GetService(typeof(INavigationService)).Returns(navigateNav);
+
+        await AvaloniaApp.RefreshAfterImportAsync(navigateProvider);
+        navigateNav.Received(1).NavigateTo(PageKey.SeatingArrangement);
+    }
+
+    /// <summary>
+    /// 删除模式的确认按钮：不能是默认按钮（否则对话框一打开按 Enter 就不可恢复地删掉全部数据），
+    /// 且没有任何勾选时禁用。
+    /// </summary>
+    [AvaloniaFact]
+    public void 删除对话框_确认按钮不是默认按钮_且未勾选时禁用()
+    {
+        var deleteVm = new SeatSetsSelectionViewModel { IsDelete = true };
+        var deleteContent = new SeatSetsSelectionContent { DataContext = deleteVm };
+        var deleteWindow = new Window { Width = 440, Height = 400, Content = deleteContent };
+        deleteWindow.Show();
+        deleteWindow.UpdateLayout();
+
+        var confirm = deleteContent.FindControl<Button>("ConfirmButton")!;
+        confirm.IsDefault.Should().BeFalse("删除模式不能有默认按钮，避免 Enter 误删");
+        confirm.IsEnabled.Should().BeTrue("默认三类全选");
+
+        deleteVm.ToggleAllCommand.Execute(null); // 取消全选
+        deleteWindow.UpdateLayout();
+        confirm.IsEnabled.Should().BeFalse("没有勾选任何类别时不能确认");
+
+        deleteWindow.Close();
+
+        // 导出模式保持原样（默认按钮 + 恒可用）
+        var exportVm = new SeatSetsSelectionViewModel { IsExport = true };
+        var exportContent = new SeatSetsSelectionContent { DataContext = exportVm };
+        var exportWindow = new Window { Width = 440, Height = 400, Content = exportContent };
+        exportWindow.Show();
+        exportWindow.UpdateLayout();
+
+        var exportConfirm = exportContent.FindControl<Button>("ConfirmButton")!;
+        exportConfirm.IsDefault.Should().BeTrue("导出对话框仍以「确定」为默认按钮");
+        exportConfirm.IsEnabled.Should().BeTrue();
+
+        exportWindow.Close();
     }
 
     /// <summary>删除模式的对话框：只暴露三类业务数据，不与导出/导入的默认勾选混淆。</summary>

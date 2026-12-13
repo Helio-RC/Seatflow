@@ -408,7 +408,6 @@
                       TextWrapping="Wrap" />
                   </StackPanel>
                   <Button
-                    Padding="12,0"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
                     AutomationProperties.Name="{x:Static lang:Resources.Settings_DeleteData}"
@@ -680,7 +679,6 @@
                   </StackPanel>
                   <Button
                     HorizontalAlignment="Right"
-                    Padding="12,0"
                     AutomationProperties.Name="{x:Static lang:Resources.SeatSets_Export}"
                     Classes="sf-btn sf-sm"
                     Command="{Binding ExportSeatSetsCommand}">
@@ -704,7 +702,6 @@
                   </StackPanel>
                   <Button
                     HorizontalAlignment="Right"
-                    Padding="12,0"
                     AutomationProperties.Name="{x:Static lang:Resources.SeatSets_Import}"
                     Classes="sf-btn sf-sm"
                     Command="{Binding ImportSeatSetsCommand}">
