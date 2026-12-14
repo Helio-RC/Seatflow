@@ -22,7 +22,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <!-- 注意：Avalonia.Headless.XUnit 12.2.1 按 xunit.v3.extensibility.core 3.2.2 编译，
          与 xunit.v3 4.x 存在 MissingMethodException（TestIntrospectionHelper.GetTestCaseDetails 签名变更）。
          故本测试项目锁定 xunit.v3 3.2.2（其余三个测试项目为 4.0.4；各 csproj 独立管理版本）。
