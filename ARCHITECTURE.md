@@ -127,6 +127,10 @@ public class ClassroomLayoutDefinition
 }
 ```
 
+`Obstacle` 除几何字段（左上角 `X/Y`、宽高）与 `Type` 外，还可带可选 `Label`（JSON `label`）：
+目前用于门名称，`null` 时不写出；旧会场没有该字段时由界面回退为「门 N」。门的 `Obstacle.Id`
+在会场页保存时与列表项 Id 往返复用；Grid/Polar 的门位置仍使用既有元数据坐标语义。
+
 3.4 座位快照（SeatingSnapshot）
 
 用于历史版本管理与回滚。

@@ -25,7 +25,8 @@ M0–M6 UI 重构（ADR-014）只引入了单一 900px 紧凑断点：侧栏与�
 1. **三档断点体系**：`LayoutTier { Desktop >900 / Compact 600–900 / Phone ≤600 }` 取代布尔 `IsCompact`。
    断点常量集中在 `LayoutBreakpoints`（`Compact=900`、`Phone=600`），由 `MainShellViewModel.OnWindowWidthChanged`
    解析（含 `width<=0` 初始 Bounds 守卫）；`IShellLayoutService` 暴露 `Tier` 与派生 `IsNarrow`/`IsPhone`，
-   页面 VM 沿用「服务驱动 + 绑定」模式，不引入视图层宽度触发器。
+   页面 VM 沿用「服务驱动 + 绑定」模式，不引入视图层宽度触发器；唯一例外是会场页的容器级两栏预览
+   （见文末补充）。
 2. **手机档外壳导航**：底部 Tab 栏（排座 / 人员 / 会场 / 策略 / 更多；`page_navigation.json` 禁用页
    在 Tab 与「更多」菜单中隐藏）；手机档无外壳顶栏与侧栏；紧凑档保留「顶栏 + 左抽屉」现状；
    桌面档侧栏内联不变。新增样式类 `sf-tabbar`/`sf-tab` 与令牌 `SfTabBarHeight=56`。
@@ -53,6 +54,19 @@ M0–M6 UI 重构（ADR-014）只引入了单一 900px 紧凑断点：侧栏与�
    紧凑档打开导航抽屉；页面列表面板目标（排座选择栏 / 策略·快照·会场列表）打开对应面板；
    其余步骤先收起浮层避免遮挡；目标仍不可见时置空，走既有 `MissingTargetBehavior=Center` 回退
    （手机档无侧栏或离屏目标）。
+
+## 补充（2026-12-26）：会场页编辑区两栏预览阈值
+
+会场页的「配置 / 预览」并排不是外壳级断点，而是**编辑器容器的实际可用宽度**判断：视图在
+`EditorRegion.SizeChanged` 时把实测宽高交给 `VenuePreviewLayoutState`，编辑区宽 ≥ `LayoutBreakpoints.Compact`
+（900）时预览固定在配置右侧（右列宽为编辑区宽度 40%，限制 380–520px；配置列独立滚动，画布高度随视口
+自适应且最小 380px），窄屏保持预览在配置下方。窄屏进入禁用座位/门放置模式时把整张预览卡片（标题、提示
+与画布）滚入视口；宽屏、退出模式、保存/切换布局不滚动。
+
+这是对决策 1「页面 VM 不引入视图层宽度触发器」的明确页面级例外：窗口宽 901–1200px 时外壳虽为桌面档，
+扣掉全局导航与会场列表 240px 后编辑区不足以容纳两列，仅靠 `LayoutTier` 会在窄编辑区强行并排。阈值常量
+复用 `LayoutBreakpoints.Compact`，页面侧由 `VenuePreviewLayout` / `VenuePreviewLayoutState` 集中计算与持有，
+不散落在 View code-behind。
 
 ## 非目标 / 后续增强
 

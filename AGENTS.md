@@ -206,7 +206,7 @@ Windows `%APPDATA%\SeatFlow\` / Linux `~/.local/share/SeatFlow/` / macOS `~/Libr
 **JSON 约定**：camelCase；**例外 `AppSettings.json` 用 PascalCase**（`SaveAsync` 走 `JsonOptions.WriteIndented`，
 未设命名策略），故读写/迁移该类文件的键名查找必须同时兼容 `Version`/`version`、`Telemetry`/`telemetry`；
 `ClassroomLayoutDefinition` 同时写 `layoutType`（数字）与 `layoutTypeString`（迁移器读字符串）；
-座位多态用 `SeatJsonConverter` 的 `Type` 判别字段；`VenueFile`/`RosterFile.ContentHash` 保存时计算 SHA256
+座位多态用 `SeatJsonConverter` 的 `Type` 判别字段；`Obstacle.Label` 是可选门名（`label`，`null` 不写出，旧文件缺字段回退「门 N」）；`VenueFile`/`RosterFile.ContentHash` 保存时计算 SHA256
 （学生数据哈希排除 `importedAt`/`originalFileName`；**Roster 落盘保留导入顺序**，`StudentsHash` 仍按 Id 排序计算以保证顺序无关）。
 Grid 座位按**行主序**生成（RandomFill 逐行填充的前提）。
 
@@ -214,7 +214,7 @@ Grid 座位按**行主序**生成（RandomFill 逐行填充的前提）。
 `venueHash` 对比现行会场做完整性提示（会场删除=红、布局变更=黄、数据变更=黄并高亮）；回滚前按完整性弹窗恢复/导入会场。
 `AppSettings.MaxSnapshotsPerVenue`（默认 30，0=不限）超限自动删最旧。
 
-**会场**：编辑保存时按位置复用座位 ID（`(Row,Column)` / `(Ring,Angle)` 映射），避免快照 `SeatAssignments` 失效。新建会场统一由 `VenueLayoutDefaults` 提供 Grid 默认参数（OOBE 与会场页一致），ID 为 8 位、名称为 `新会场_<id>`。列表摘要轻量解析名称/布局类型/座位数（`VenueSummary`），不反序列化座位。
+**会场**：编辑保存时按位置复用座位 ID（`(Row,Column)` / `(Ring,Angle)` 映射），避免快照 `SeatAssignments` 失效。新建会场统一由 `VenueLayoutDefaults` 提供 Grid 默认参数（OOBE 与会场页一致），ID 为 8 位、名称为 `新会场_<id>`。列表摘要轻量解析名称/布局类型/座位数（`VenueSummary`），不反序列化座位。Grid/Polar 门在会场页按「选择门的位置」进入点击模式（点预览放门/点已有门删除，列表内联改名或垃圾桶删除；门名存 `Obstacle.Label`，门 Id 往返复用）；门模式与禁用座位拾取互斥，保存/切换布局/切换或新建会场/离开页面都会退出模式。预览在编辑区实际宽度 ≥900px 时固定于右侧（配置列独立滚动），窄屏在配置下方；窄屏进入两种选择模式会把整张预览卡片（标题、提示与画布）滚入视口。Freeform 坐标表（含门的坐标编辑）保持不变。
 
 **名单数据集**：点选即加载（无 Load 按钮）；脏检查 = `DirtyTracker` + `IsNewStudentDirty`；
 切换数据集走三键对话框（保存/放弃/取消），取消经 `_suppressDatasetLoad` 回退；导入数据无 ID 时保存走另存（`RenameSaveAsync`）。

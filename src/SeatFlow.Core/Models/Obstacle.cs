@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeatFlow.Core.Models
 {
     /// <summary>
@@ -23,5 +25,12 @@ namespace SeatFlow.Core.Models
 
         /// <summary>障碍物类型描述（如"柱子""讲台""门"）。</summary>
         public string Type { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 障碍物显示名称（目前用于门）。旧文件没有该字段时为 null，
+        /// 由界面回退为默认名；null 不写出到 JSON，保持无门名会场的哈希稳定。
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Label { get; set; }
     }
 }

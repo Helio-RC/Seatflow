@@ -18,6 +18,13 @@ public sealed class SeatEventArgs(string seatId, SeatVisual? seat) : EventArgs
     public SeatVisual? Seat { get; } = seat;
 }
 
+/// <summary>板面点击事件参数（门放置/删除拾取用）。</summary>
+public sealed class BoardClickEventArgs(Point boardPosition) : EventArgs
+{
+    /// <summary>点击点相对板面左上角的坐标（已按当前缩放与平移反算）。</summary>
+    public Point BoardPosition { get; } = boardPosition;
+}
+
 /// <summary>座位拖拽放下事件参数（内部拖拽：座位→座位 / 座位→空白）。</summary>
 public sealed class SeatDropEventArgs(string sourceSeatId, string? targetSeatId, string? studentId, Point pointerPosition) : EventArgs
 {
@@ -83,10 +90,15 @@ public sealed partial class SeatingCanvas : Control
     public static readonly StyledProperty<bool> IsSeatPickingProperty =
         AvaloniaProperty.Register<SeatingCanvas, bool>(nameof(IsSeatPicking));
 
+    /// <summary>门拾取模式：轻点任意板面位置触发 <see cref="BoardClicked"/>，不拖拽/平移/捏合（会场配置预览用）。</summary>
+    public static readonly StyledProperty<bool> IsDoorPickingProperty =
+        AvaloniaProperty.Register<SeatingCanvas, bool>(nameof(IsDoorPicking));
+
     static SeatingCanvas()
     {
         AffectsRender<SeatingCanvas>(
-            SnapshotProperty, SelectedSeatIdProperty, IsSeatPickingProperty, ZoomProperty, PanOffsetProperty);
+            SnapshotProperty, SelectedSeatIdProperty, IsSeatPickingProperty, IsDoorPickingProperty,
+            ZoomProperty, PanOffsetProperty);
         FocusableProperty.OverrideDefaultValue<SeatingCanvas>(true);
     }
 
@@ -154,6 +166,13 @@ public sealed partial class SeatingCanvas : Control
         set => SetValue(IsSeatPickingProperty, value);
     }
 
+    /// <summary>门拾取模式：轻点任意板面位置触发 <see cref="BoardClicked"/>，不触发座位拖拽/平移/捏合。</summary>
+    public bool IsDoorPicking
+    {
+        get => GetValue(IsDoorPickingProperty);
+        set => SetValue(IsDoorPickingProperty, value);
+    }
+
     /// <summary>
     /// spike #2 诊断开关：开启后每次渲染输出 "[SF-CANVAS] render …ms seats=…" 到控制台
     /// （仅用于性能采样，默认关闭）。
@@ -164,6 +183,9 @@ public sealed partial class SeatingCanvas : Control
 
     /// <summary>座位被点击（未发生拖拽时）。</summary>
     public event EventHandler<SeatEventArgs>? SeatClicked;
+
+    /// <summary>门拾取模式下点击板面（含座位/已有门/空白）时触发；由监听方判定放置或删除。</summary>
+    public event EventHandler<BoardClickEventArgs>? BoardClicked;
 
     /// <summary>座位被激活（键盘 Enter）。</summary>
     public event EventHandler<SeatEventArgs>? SeatActivated;

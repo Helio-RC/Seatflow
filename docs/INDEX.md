@@ -47,10 +47,14 @@ README.md                     ← 项目入口，功能概览 + 开发状态
     └── Fluent_Icons.md       ← 已使用的 FluentUI 图标清单
 └── docs/superpowers/
     ├── specs/                ← 设计文档（YYYY-MM-DD-<topic>-design.md，头脑风暴产出，先于实现）
+    │   ├── 2026-09-05-avalonia-wasm-web-design.md
+    │   ├── 2026-10-03-velopack-delta-chain-cache-design.md
     │   ├── 2026-11-08-api-base-migration-design.md
     │   ├── 2026-11-28-xlsx-workspace-recovery-design.md ← 从导出的 xlsx 恢复工作区（载荷/三步导入/落盘规则）
     │   └── 2026-12-09-web-pwa-design.md ← Web 端 PWA（manifest/图标/SW 缓存策略/版本清理/Avalonia SW 取舍）
     └── plans/                ← 实施计划（YYYY-MM-DD-<topic>.md，spec 之后、编码之前）
+        ├── 2026-10-03-velopack-delta-chain-cache.md
+        ├── 2026-11-08-api-base-migration.md
         ├── 2026-11-28-xlsx-workspace-recovery.md
         └── 2026-12-09-web-pwa.md
 ```

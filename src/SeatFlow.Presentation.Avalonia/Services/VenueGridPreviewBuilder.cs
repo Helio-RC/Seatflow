@@ -25,6 +25,16 @@ public static class VenueGridPreviewBuilder
         GridLayoutMetadata metadata,
         IReadOnlySet<(int Row, int Column)>? selectedDisabledPositions = null,
         IReadOnlyList<BoardOverlay>? extraOverlays = null)
+        => Build(metadata, selectedDisabledPositions, extraOverlays, out _);
+
+    /// <summary>
+    /// 构建 Grid 预览快照并输出板面↔存储坐标映射（门点击放置用）。
+    /// </summary>
+    public static SeatLayoutSnapshot Build(
+        GridLayoutMetadata metadata,
+        IReadOnlySet<(int Row, int Column)>? selectedDisabledPositions,
+        IReadOnlyList<BoardOverlay>? extraOverlays,
+        out PreviewPlacementMap placementMap)
     {
         ArgumentNullException.ThrowIfNull(metadata);
 
@@ -75,6 +85,8 @@ public static class VenueGridPreviewBuilder
             }));
         }
 
-        return SeatLayoutSnapshotNormalizer.Normalize(seats, overlays);
+        var snapshot = SeatLayoutSnapshotNormalizer.Normalize(seats, overlays, out var offsetX, out var offsetY);
+        placementMap = new PreviewPlacementMap(offsetX, offsetY, geometry.FactorX, geometry.FactorY);
+        return snapshot;
     }
 }

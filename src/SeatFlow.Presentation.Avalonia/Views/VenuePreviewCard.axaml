@@ -1,0 +1,93 @@
+<UserControl
+  x:Class="SeatFlow.Presentation.Avalonia.Views.VenuePreviewCard"
+  xmlns="https://github.com/avaloniaui"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:SeatFlow.Presentation.Avalonia.Controls"
+  xmlns:fic="using:FluentIcons.Avalonia"
+  xmlns:ficEnum="clr-namespace:FluentIcons.Common;assembly=FluentIcons.Common"
+  xmlns:lang="using:SeatFlow.Presentation.Avalonia.Lang"
+  xmlns:views="using:SeatFlow.Presentation.Avalonia.Views"
+  xmlns:vm="using:SeatFlow.Presentation.Avalonia.ViewModels"
+  x:DataType="vm:VenueConfigurationViewModel">
+
+  <Border Classes="sf-card">
+    <DockPanel>
+      <Grid
+        Margin="0,0,0,8"
+        ColumnDefinitions="*,Auto"
+        RowDefinitions="Auto,Auto"
+        RowSpacing="{StaticResource SfSpace1}"
+        DockPanel.Dock="Top">
+        <StackPanel
+          VerticalAlignment="Center"
+          Orientation="Horizontal"
+          Spacing="8">
+          <TextBlock Classes="sf-h3" Text="{x:Static lang:Resources.Venue_Preview}" />
+        </StackPanel>
+        <StackPanel
+          Grid.Column="1"
+          VerticalAlignment="Center"
+          Orientation="Horizontal"
+          Spacing="8">
+          <Button
+            Classes="sf-btn sf-sm sf-primary"
+            Command="{Binding ToggleDoorPlacingCommand}"
+            IsVisible="{Binding IsPlacingDoors}">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <fic:FluentIcon FontSize="12" Icon="{x:Static ficEnum:Icon.CheckmarkCircle}" />
+              <TextBlock Classes="sf-xs" Text="{x:Static lang:Resources.Common_Done}" />
+            </StackPanel>
+          </Button>
+          <Button
+            Classes="sf-btn sf-sm"
+            Command="{Binding SaveDisabledSeatsPickingCommand}"
+            IsEnabled="{Binding IsPickingDisabledSeats}"
+            ToolTip.Tip="{x:Static lang:Resources.Venue_DisabledSeatsSavePickTooltip}">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <fic:FluentIcon FontSize="12" Icon="{x:Static ficEnum:Icon.CheckmarkCircle}" />
+              <TextBlock Classes="sf-xs" Text="{x:Static lang:Resources.Venue_DisabledSeatsSavePick}" />
+            </StackPanel>
+          </Button>
+          <TextBlock
+            VerticalAlignment="Center"
+            Classes="sf-xs sf-num sf-dim"
+            Text="{Binding PreviewSeatCountDisplay}" />
+        </StackPanel>
+        <TextBlock
+          Grid.Row="1"
+          Grid.ColumnSpan="2"
+          Classes="sf-hint"
+          IsVisible="{Binding ShowPreviewDragHint}"
+          Text="{x:Static lang:Resources.Venue_DragHint}"
+          TextWrapping="Wrap" />
+        <TextBlock
+          Grid.Row="1"
+          Grid.ColumnSpan="2"
+          Classes="sf-hint"
+          IsVisible="{Binding IsPickingDisabledSeats}"
+          Text="{x:Static lang:Resources.Venue_DisabledSeatsPickingHint}"
+          TextWrapping="Wrap" />
+        <TextBlock
+          Grid.Row="1"
+          Grid.ColumnSpan="2"
+          Classes="sf-hint"
+          IsVisible="{Binding IsPlacingDoors}"
+          Text="{x:Static lang:Resources.Venue_DoorPickHint}"
+          TextWrapping="Wrap" />
+      </Grid>
+      <Border
+        Height="{Binding $parent[views:VenuePreviewCard].CanvasHeight}"
+        Padding="0"
+        Classes="sf-inset"
+        ClipToBounds="True">
+        <controls:SeatingCanvas
+          x:Name="PreviewCanvas"
+          BoardClicked="OnPreviewBoardClicked"
+          IsDoorPicking="{Binding IsPlacingDoors}"
+          IsSeatPicking="{Binding IsPickingDisabledSeats}"
+          SeatClicked="OnPreviewSeatClicked"
+          Snapshot="{Binding PreviewSnapshot}" />
+      </Border>
+    </DockPanel>
+  </Border>
+</UserControl>

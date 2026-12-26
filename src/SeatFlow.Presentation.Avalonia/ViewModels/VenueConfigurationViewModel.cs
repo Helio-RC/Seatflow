@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using SeatFlow.Application.Interfaces;
 using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
@@ -117,6 +118,9 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             CommitPendingDisabledToggles();
             PreviewRevision++;
         }
+
+        if (IsPlacingDoors)
+            IsPlacingDoors = false;
     }
 
     // ── Grid 基础参数 ──
@@ -193,7 +197,16 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
     /// <summary>禁用座位拾取模式（Grid/Polar 共用；选择草稿在预览点击中维护，保存时才写入 spec）。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPreviewDragHint))]
     public partial bool IsPickingDisabledSeats { get; set; }
+
+    /// <summary>门放置模式（Grid/Polar 共用；点击预览空白放门、点击已有门删除）。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPreviewDragHint))]
+    public partial bool IsPlacingDoors { get; set; }
+
+    /// <summary>预览标题的非模式提示（左键拖动）是否显示。</summary>
+    public bool ShowPreviewDragHint => !IsPickingDisabledSeats && !IsPlacingDoors;
 
     /// <summary>「清除全部禁用座位」是否可用（当前布局存在已禁用座位或待选草稿）。</summary>
     public bool CanClearDisabledSeats => SelectedLayoutType switch
@@ -273,8 +286,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     /// 预览快照（由编辑中的参数构建；交给 SeatingCanvas 单控件自绘）。
     /// 与旧实现不同：不再暴露 ItemsControl 用的座位/覆盖物集合。
     /// </summary>
-    [ObservableProperty]
-    public partial SeatLayoutSnapshot? PreviewSnapshot { get; set; }
+    public SeatLayoutSnapshot? PreviewSnapshot => _previewState.Snapshot;
 
     /// <summary>预览座位数（状态栏展示）。</summary>
     [ObservableProperty]
@@ -296,6 +308,9 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
+
+    /// <summary>响应式预览布局状态（由视图按编辑区实测尺寸更新；不参与脏检查）。</summary>
+    public VenuePreviewLayoutState PreviewLayout { get; } = new();
 
     /// <summary>待保存会场是否可保存：Freeform 需至少一个坐标点。</summary>
     public bool CanSaveVenue => HasSelectedVenue && (!IsFreeformSelected || Points.Count > 0);
@@ -336,11 +351,22 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
     private readonly HashSet<(int Ring, double Angle)> _pendingPolarDisabledToggles = [];
 
+    /// <summary>预览快照与板面↔存储坐标映射的成对不可变状态（整体替换，避免半更新）。</summary>
+    private readonly record struct PreviewState(SeatLayoutSnapshot? Snapshot, PreviewPlacementMap? Map);
+
+    private PreviewState _previewState;
+
     /// <summary>自由点集合内容修订号（脏检查用；点属性/集合变化时自增）。</summary>
     private long _freeformPointsRevision;
 
     /// <summary>门集合内容修订号。</summary>
     private long _doorRevision;
+
+    /// <summary>下一个新门的默认序号（只递增、不因删除重排已有门）。</summary>
+    private int _nextDoorNumber = 1;
+
+    private const double DoorVisualWidth = 36;
+    private const double DoorVisualHeight = 24;
 
     private readonly List<IDisposable> _subscriptions = [];
 
@@ -405,6 +431,9 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     // ═══════════════════════════════════════════════
     // IPageLifecycle
     // ═══════════════════════════════════════════════
+
+    /// <summary>进入禁用座位或门放置模式时触发（视图用于窄屏滚动到预览）；退出不触发。</summary>
+    public event EventHandler? PreviewPickEntered;
 
     public async Task OnEnterAsync(CancellationToken ct)
     {
@@ -655,6 +684,10 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
         await SafeExecuteAsync(async () =>
         {
+            if (!IsFreeformSelected)
+                NormalizeAllDoorLabels();
+            if (IsPlacingDoors)
+                IsPlacingDoors = false;
             CommitPendingDisabledToggles();
             var layout = BuildLayoutDefinition();
             await _facade.SaveVenueAsync(item.Id, layout);
@@ -680,17 +713,106 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     }
 
     [RelayCommand]
-    private void AddDoor()
-    {
-        double dx = GridOriginX - 50;
-        double dy = GridOriginY - 20;
-        DoorItems.Add(new DoorItem(dx, dy, string.Format(Resources.Venue_DoorFmt, DoorItems.Count + 1)));
-    }
-
-    [RelayCommand]
     private void RemoveDoor(DoorItem door)
     {
         DoorItems.Remove(door);
+    }
+
+    /// <summary>入口按钮：未放置时进入门放置模式；放置中再次点击 = 退出放置模式。</summary>
+    [RelayCommand]
+    private void ToggleDoorPlacing()
+    {
+        if (SelectedVenueItem is null || SelectedLayoutType == LayoutType.Freeform) return;
+
+        if (IsPlacingDoors)
+        {
+            IsPlacingDoors = false;
+            return;
+        }
+
+        if (IsPickingDisabledSeats)
+        {
+            CommitPendingDisabledToggles();
+            PreviewRevision++;
+        }
+
+        IsPlacingDoors = true;
+        // 先把去抖窗口里尚未应用的参数/布局变更刷到预览与映射，再让用户点击放置。
+        RecomputePreviewNow();
+        PreviewPickEntered?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>把单扇门的显示名规范化：trim；空/纯空白回退默认名。</summary>
+    public void NormalizeDoorLabel(DoorItem door)
+    {
+        if (door is null) return;
+
+        var trimmed = door.Label?.Trim() ?? string.Empty;
+        var normalized = string.IsNullOrEmpty(trimmed) ? door.DefaultLabel : trimmed;
+        if (!string.Equals(door.Label, normalized, StringComparison.Ordinal))
+            door.Label = normalized;
+    }
+
+    /// <summary>保存/离开前统一规范化门名。</summary>
+    private void NormalizeAllDoorLabels()
+    {
+        foreach (var door in DoorItems)
+            NormalizeDoorLabel(door);
+    }
+
+    /// <summary>
+    /// 门模式点击预览板面：命中已有门删除；点击空白处则以点击点为门中心放一扇门，
+    /// 并把门完整夹在当前内容边界内。门集合增删会同步重建预览与映射。
+    /// </summary>
+    public void OnPreviewBoardClicked(Point boardPoint)
+    {
+        if (!IsPlacingDoors || SelectedLayoutType is not (LayoutType.Grid or LayoutType.Polar))
+            return;
+
+        var preview = _previewState;
+        var map = preview.Map;
+        if (map is null || !map.IsValid) return;
+
+        // 从后往前命中（后绘制/顶层优先）；门尺寸在板面上固定，不随 Grid 视觉系数放大。
+        for (var i = DoorItems.Count - 1; i >= 0; i--)
+        {
+            var door = DoorItems[i];
+            var topLeft = map.ToBoard(new Point(door.X, door.Y));
+            if (boardPoint.X >= topLeft.X && boardPoint.X <= topLeft.X + DoorVisualWidth
+                && boardPoint.Y >= topLeft.Y && boardPoint.Y <= topLeft.Y + DoorVisualHeight)
+            {
+                DoorItems.RemoveAt(i);
+                return;
+            }
+        }
+
+        var snapshot = preview.Snapshot;
+        if (snapshot is null) return;
+
+        var padding = SeatLayoutSnapshotNormalizer.ContentPadding;
+        var minX = padding;
+        var minY = padding;
+        var maxX = Math.Max(minX, snapshot.BoardWidth - padding);
+        var maxY = Math.Max(minY, snapshot.BoardHeight - padding);
+        var centerX = ClampDoorCenter(boardPoint.X, minX, maxX, DoorVisualWidth / 2);
+        var centerY = ClampDoorCenter(boardPoint.Y, minY, maxY, DoorVisualHeight / 2);
+        if (!map.TryToStored(new Point(centerX, centerY), out var storedCenter))
+            return;
+
+        var defaultLabel = string.Format(Resources.Venue_DoorFmt, _nextDoorNumber++);
+        var newDoor = new DoorItem(
+            storedCenter.X - (DoorVisualWidth / 2 / map.ScaleX),
+            storedCenter.Y - (DoorVisualHeight / 2 / map.ScaleY),
+            defaultLabel);
+        DoorItems.Add(newDoor);
+    }
+
+    /// <summary>把门中心夹到内容边界内（按门半宽/半高内缩；内容比门窄时居中）。</summary>
+    private static double ClampDoorCenter(double value, double min, double max, double halfSize)
+    {
+        if (max - min <= halfSize * 2)
+            return (min + max) / 2;
+        return Math.Clamp(value, min + halfSize, max - halfSize);
     }
 
     // ═══════════════════════════════════════════════
@@ -708,9 +830,13 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             return;
         }
 
+        if (IsPlacingDoors)
+            IsPlacingDoors = false;
+
         ClearPendingDisabledToggles();
         IsPickingDisabledSeats = true;
         OnPropertyChanged(nameof(CanClearDisabledSeats));
+        PreviewPickEntered?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>预览区保存按钮：应用草稿并退出选择模式。</summary>
@@ -777,6 +903,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     private void ResetDisabledSeatsPicking()
     {
         IsPickingDisabledSeats = false;
+        IsPlacingDoors = false;
         ClearPendingDisabledToggles();
         OnPropertyChanged(nameof(CanClearDisabledSeats));
     }
@@ -1165,7 +1292,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         // 未选择会场时不展示任何预览（构造期的初始订阅也会走到这里）
         if (SelectedVenueItem is null)
         {
-            PreviewSnapshot = null;
+            SetPreviewState(null, null);
             PreviewSeatCount = 0;
             return;
         }
@@ -1180,25 +1307,34 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 RegenerateColumnRowCountOptions();
             }
 
-            PreviewSnapshot = BuildPreviewSnapshot();
-            PreviewSeatCount = PreviewSnapshot?.Seats.Count ?? 0;
+            var (snapshot, placementMap) = BuildPreviewSnapshot();
+            SetPreviewState(snapshot, placementMap);
+            PreviewSeatCount = snapshot.Seats.Count;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "会场预览重算失败");
-            PreviewSnapshot = SeatLayoutSnapshot.Empty;
+            SetPreviewState(SeatLayoutSnapshot.Empty, null);
             PreviewSeatCount = 0;
         }
     }
 
-    private SeatLayoutSnapshot BuildPreviewSnapshot()
+    private void SetPreviewState(SeatLayoutSnapshot? snapshot, PreviewPlacementMap? map)
+    {
+        _previewState = new PreviewState(snapshot, map);
+        OnPropertyChanged(nameof(PreviewSnapshot));
+    }
+
+    private (SeatLayoutSnapshot Snapshot, PreviewPlacementMap? Map) BuildPreviewSnapshot()
     {
         if (SelectedLayoutType == LayoutType.Grid)
         {
-            return VenueGridPreviewBuilder.Build(
+            var gridSnapshot = VenueGridPreviewBuilder.Build(
                 BuildGridMetadata(GetEffectiveGridEmptyPositions()),
                 _pendingGridDisabledToggles,
-                DoorItems.Select(d => new BoardOverlay(d.X, d.Y, 36, 24, d.Label, IsDoor: true)).ToList());
+                DoorItems.Select(CreateDoorOverlay).ToList(),
+                out var gridMap);
+            return (gridSnapshot, gridMap);
         }
 
         var seats = new List<SeatVisual>();
@@ -1214,7 +1350,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 break;
         }
 
-        return SeatLayoutSnapshotNormalizer.Normalize(seats, overlays);
+        var snapshot = SeatLayoutSnapshotNormalizer.Normalize(seats, overlays, out var offsetX, out var offsetY);
+        return (snapshot, new PreviewPlacementMap(offsetX, offsetY, 1, 1));
     }
 
     private void BuildPolarPreview(List<SeatVisual> seats, List<BoardOverlay> overlays)
@@ -1265,7 +1402,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         }
 
         foreach (var door in DoorItems)
-            overlays.Add(new BoardOverlay(door.X, door.Y, 36, 24, door.Label, IsDoor: true));
+            overlays.Add(CreateDoorOverlay(door));
     }
 
     private void BuildFreeformPreview(List<SeatVisual> seats, List<BoardOverlay> overlays)
@@ -1291,8 +1428,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                         Resources.Freeform_Podium, IsRound: true));
                     break;
                 case (int)FreeformElementType.Door:
-                    double dw = p.Width > 0 ? p.Width : 36;
-                    double dh = p.Height > 0 ? p.Height : 24;
+                    double dw = p.Width > 0 ? p.Width : DoorVisualWidth;
+                    double dh = p.Height > 0 ? p.Height : DoorVisualHeight;
                     overlays.Add(new BoardOverlay(p.X - (dw / 2), p.Y - (dh / 2), dw, dh,
                         Resources.Freeform_Door, IsDoor: true));
                     break;
@@ -1340,17 +1477,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                         Type = "Podium"
                     });
                 }
-                foreach (var door in DoorItems)
-                {
-                    layout.Obstacles.Add(new Obstacle
-                    {
-                        X = door.X,
-                        Y = door.Y,
-                        Width = 36,
-                        Height = 24,
-                        Type = "Door"
-                    });
-                }
+                AddDoorObstacles(layout);
                 break;
 
             case LayoutType.Polar:
@@ -1366,17 +1493,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 }
                 layout.Name = LayoutName;
                 layout.Id = SelectedVenueItem?.Id ?? "";
-                foreach (var door in DoorItems)
-                {
-                    layout.Obstacles.Add(new Obstacle
-                    {
-                        X = door.X,
-                        Y = door.Y,
-                        Width = 36,
-                        Height = 24,
-                        Type = "Door"
-                    });
-                }
+                AddDoorObstacles(layout);
                 break;
 
             case LayoutType.Freeform:
@@ -1387,8 +1504,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 var obstaclePoints = Points
                     .Where(p => p.ElementType is (int)FreeformElementType.Podium or (int)FreeformElementType.Door)
                     .Select(p => (p.X, p.Y,
-                        p.Width > 0 ? p.Width : (p.ElementType == (int)FreeformElementType.Podium ? 60 : 36),
-                        p.Height > 0 ? p.Height : (p.ElementType == (int)FreeformElementType.Podium ? 40 : 24),
+                        p.Width > 0 ? p.Width : (p.ElementType == (int)FreeformElementType.Podium ? 60 : DoorVisualWidth),
+                        p.Height > 0 ? p.Height : (p.ElementType == (int)FreeformElementType.Podium ? 40 : DoorVisualHeight),
                         p.ElementType == (int)FreeformElementType.Podium ? "Podium" : "Door"))
                     .ToList();
 
@@ -1412,6 +1529,55 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         }
 
         return layout;
+    }
+
+    /// <summary>把当前门列表写入布局障碍物（保留门 Id 与显示名）。</summary>
+    private void AddDoorObstacles(ClassroomLayoutDefinition layout)
+    {
+        foreach (var door in DoorItems)
+            layout.Obstacles.Add(CreateDoorObstacle(door));
+    }
+
+    /// <summary>门在预览中的统一覆盖物（板面尺寸固定，Grid 不放大门宽高）。</summary>
+    private static BoardOverlay CreateDoorOverlay(DoorItem door)
+        => new(door.X, door.Y, DoorVisualWidth, DoorVisualHeight, door.EffectiveLabel, IsDoor: true);
+
+    /// <summary>门与会场障碍物之间的统一保存映射。</summary>
+    private static Obstacle CreateDoorObstacle(DoorItem door)
+        => new()
+        {
+            Id = door.Id,
+            X = door.X,
+            Y = door.Y,
+            Width = DoorVisualWidth,
+            Height = DoorVisualHeight,
+            Type = "Door",
+            Label = door.EffectiveLabel,
+        };
+
+    /// <summary>由会场障碍物还原门项（旧文件无名称/ID 时回退）。</summary>
+    private static DoorItem CreateDoorItemFromObstacle(Obstacle obstacle, int number)
+    {
+        var defaultLabel = string.Format(Resources.Venue_DoorFmt, number);
+        var label = string.IsNullOrWhiteSpace(obstacle.Label) ? defaultLabel : obstacle.Label;
+        var id = string.IsNullOrWhiteSpace(obstacle.Id) ? Guid.NewGuid().ToString() : obstacle.Id;
+        return new DoorItem(obstacle.X, obstacle.Y, label, id, defaultLabel);
+    }
+
+    /// <summary>取门名末尾数字（「门 4」/「Door 4」→ 4），用于重载后不复用已删序号。</summary>
+    private static int ExtractTrailingDoorNumber(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return 0;
+
+        var text = label.AsSpan().TrimEnd();
+        var start = text.Length;
+        while (start > 0 && char.IsDigit(text[start - 1]))
+            start--;
+        if (start == text.Length) return 0;
+
+        return int.TryParse(text[start..], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : 0;
     }
 
     private GridLayoutMetadata BuildGridMetadata(List<GridPosition>? emptyPositionsOverride = null)
@@ -1623,8 +1789,17 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     {
         var doors = layout.Obstacles.Where(o => o.Type == "Door").ToList();
         DoorItems.Clear();
-        foreach (var (d, i) in doors.Select((d, i) => (d, i)))
-            DoorItems.Add(new DoorItem(d.X, d.Y, string.Format(Resources.Venue_DoorFmt, i + 1)));
+        var number = 0;
+        var maxLabelNumber = 0;
+        foreach (var d in doors)
+        {
+            number++;
+            var door = CreateDoorItemFromObstacle(d, number);
+            DoorItems.Add(door);
+            maxLabelNumber = Math.Max(maxLabelNumber, ExtractTrailingDoorNumber(door.Label));
+        }
+        // 不重用已删序号：按已有门名末尾数字与门数共同决定下一个默认序号。
+        _nextDoorNumber = Math.Max(number, maxLabelNumber) + 1;
 
         if (layout.Metadata is GridLayoutMetadata gridMeta)
             GridHasFrontDoor = gridMeta.HasFrontDoor;
@@ -1734,6 +1909,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         GridColumnRowCountsSpec = ""; GridEmptyPositionsSpec = "";
         ColumnRowCountOptions.Clear();
         DoorItems.Clear();
+        _nextDoorNumber = 1;
         PolarRings = 3; PolarSeatsPerRing = 12;
         PolarRadiusStep = 40; PolarStartAngle = 0; PolarEndAngle = 360;
         PolarOriginX = 200; PolarOriginY = 200;
@@ -1872,8 +2048,16 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
         if (recompute)
         {
-            IsRecomputing = true;
-            PreviewRevision++;
+            // 门模式中参数/布局变化必须同步重算，保证点击放置始终使用与画布一致的映射。
+            if (IsPlacingDoors)
+            {
+                RecomputePreviewNow();
+            }
+            else
+            {
+                IsRecomputing = true;
+                PreviewRevision++;
+            }
         }
     }
 
@@ -1917,7 +2101,11 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                     item.PropertyChanged -= OnDoorItemPropertyChanged;
             }
             _doorRevision++;
-            MarkEditorChanged(recompute: true);
+            // 增删门会改变门数量与可能的板面边界：同步重建预览与点击映射（不走去抖），
+            // 避免下一次点击读到过期映射，也避免同一操作再触发一次延时重算。
+            MarkEditorChanged(recompute: false);
+            if (!_suppressEditorTracking && SelectedVenueItem is not null)
+                RecomputePreviewNow();
         };
         foreach (var door in doors)
             door.PropertyChanged += OnDoorItemPropertyChanged;
@@ -1925,7 +2113,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
     private void OnDoorItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(DoorItem.X) or nameof(DoorItem.Y))
+        if (e.PropertyName is nameof(DoorItem.X) or nameof(DoorItem.Y) or nameof(DoorItem.Label))
         {
             _doorRevision++;
             MarkEditorChanged(recompute: true);
@@ -1977,6 +2165,10 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     {
         // 拾取草稿先写入编辑器状态（未保存的禁用选择不因离开而丢失）
         CommitPendingDisabledToggles();
+        if (!IsFreeformSelected)
+            NormalizeAllDoorLabels();
+        if (IsPlacingDoors)
+            IsPlacingDoors = false;
 
         // 兜底刷新（覆盖个别不触发通知的编辑路径，如虚拟化单元格）
         DirtyTracker.Update(BuildDirtySnapshot());
@@ -2022,9 +2214,10 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             _existingGridSeatMap = null;
             _existingPolarSeatMap = null;
             DoorItems.Clear();
+            _nextDoorNumber = 1;
             ColumnRowCountOptions.Clear();
             Points.Clear();
-            PreviewSnapshot = null;
+            SetPreviewState(null, null);
             PreviewSeatCount = 0;
             // 以清空后的状态作为干净基线（后续编辑仍能正确判定脏）
             DirtyTracker.MarkClean(BuildDirtySnapshot());
@@ -2060,6 +2253,12 @@ public record VenueItem(
 
 public partial class DoorItem : ObservableObject
 {
+    /// <summary>稳定 ID（保存时写回 Obstacle.Id）。</summary>
+    public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>默认显示名（空名回退，也是新门序号基准；不持久化，由加载顺序/创建序号生成）。</summary>
+    public string DefaultLabel { get; set; } = Resources.Freeform_Door;
+
     [ObservableProperty]
     public partial double X { get; set; }
 
@@ -2067,14 +2266,21 @@ public partial class DoorItem : ObservableObject
     public partial double Y { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveLabel))]
     public partial string Label { get; set; } = Resources.Freeform_Door;
 
+    /// <summary>列表/预览实际显示的名：空名回退默认名，输入过程中也即时有字可显示。</summary>
+    public string EffectiveLabel => string.IsNullOrWhiteSpace(Label) ? DefaultLabel : Label;
+
     public DoorItem() { }
-    public DoorItem(double x, double y, string? label = null)
+    public DoorItem(double x, double y, string? label = null, string? id = null, string? defaultLabel = null)
     {
         X = x;
         Y = y;
-        Label = label ?? Resources.Freeform_Door;
+        Id = string.IsNullOrWhiteSpace(id) ? Guid.NewGuid().ToString() : id;
+        var fallback = string.IsNullOrWhiteSpace(label) ? Resources.Freeform_Door : label;
+        DefaultLabel = string.IsNullOrWhiteSpace(defaultLabel) ? fallback : defaultLabel;
+        Label = string.IsNullOrWhiteSpace(label) ? DefaultLabel : label;
     }
 }
 
