@@ -124,10 +124,11 @@ internal static class VenueTestHarness
             throw new TimeoutException($"等待条件超时（{timeoutMs}ms）");
     }
 
-    internal static Point BoardCenter(VenueConfigurationViewModel vm)
+    /// <summary>当前板面右侧之外的一处板面坐标；位于座位区蒙版之外，供门放置测试点击。</summary>
+    internal static Point PerimeterClick(VenueConfigurationViewModel vm)
     {
         var snapshot = vm.PreviewSnapshot!;
-        return new Point(snapshot.BoardWidth / 2, snapshot.BoardHeight / 2);
+        return new Point(snapshot.BoardWidth + 8, snapshot.BoardHeight / 2);
     }
 
     /// <summary>按画布当前的居中/平移/缩放规则反算板面坐标对应的画布坐标。</summary>

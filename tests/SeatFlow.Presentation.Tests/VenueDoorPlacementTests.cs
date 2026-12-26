@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Headless.XUnit;
 using FluentAssertions;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Presentation.Avalonia.Services;
 using SeatFlow.Presentation.Avalonia.ViewModels;
@@ -8,7 +9,7 @@ using static SeatFlow.Presentation.Tests.VenueTestHarness;
 
 namespace SeatFlow.Presentation.Tests;
 
-/// <summary>门点击放置/删除的命中、板面外自动扩展、同步重算与改名稳定性测试。</summary>
+/// <summary>门点击放置/删除的命中、座位区蒙版限制、板面外自动扩展、同步重算与改名稳定性测试。</summary>
 public class VenueDoorPlacementTests
 {
     private static void AssertDoorOverlayCenteredAt(
@@ -25,7 +26,7 @@ public class VenueDoorPlacementTests
     {
         var h = await CreateLoadedAsync(GridLayout());
 
-        h.Vm.OnPreviewBoardClicked(BoardCenter(h.Vm));
+        h.Vm.OnPreviewBoardClicked(PerimeterClick(h.Vm));
 
         h.Vm.DoorItems.Should().BeEmpty();
     }
@@ -46,7 +47,7 @@ public class VenueDoorPlacementTests
     {
         var h = await CreateLoadedAsync(GridLayout());
         h.Vm.ToggleDoorPlacingCommand.Execute(null);
-        var click = BoardCenter(h.Vm);
+        var click = PerimeterClick(h.Vm);
 
         h.Vm.OnPreviewBoardClicked(click);
 
@@ -64,12 +65,66 @@ public class VenueDoorPlacementTests
     }
 
     [AvaloniaFact]
+    public async Task 门模式_点击座位区中间_不放置门()
+    {
+        var h = await CreateLoadedAsync(GridLayout());
+        h.Vm.ToggleDoorPlacingCommand.Execute(null);
+        var mask = h.Vm.PreviewDoorMask!;
+        var center = new Point(
+            mask.Bounds.X + (mask.Bounds.Width / 2),
+            mask.Bounds.Y + (mask.Bounds.Height / 2));
+
+        h.Vm.OnPreviewBoardClicked(center);
+
+        h.Vm.DoorItems.Should().BeEmpty("座位区（含内部过道）位于蒙版内，禁止放置门");
+        h.Vm.IsPlacingDoors.Should().BeTrue("拒绝放置不应退出或重置门模式");
+    }
+
+    [AvaloniaFact]
+    public async Task 门模式_点击两排之间的过道_不放置门()
+    {
+        var h = await CreateLoadedAsync(GridLayout());
+        h.Vm.ToggleDoorPlacingCommand.Execute(null);
+        var seats = h.Vm.PreviewSnapshot!.Seats;
+        var ordered = seats.OrderBy(s => s.Y).ThenBy(s => s.X).ToList();
+        var firstRowTop = ordered[0].Y;
+        var firstRow = ordered.Where(s => Math.Abs(s.Y - firstRowTop) < 0.5).OrderBy(s => s.X).ToList();
+        var nextRowTop = ordered.Where(s => s.Y > firstRowTop + 0.5).Min(s => s.Y);
+        var aisle = new Point(
+            firstRow[0].X + (firstRow[0].Width / 2),
+            ((firstRow[0].Y + firstRow[0].Height) + nextRowTop) / 2);
+        h.Vm.PreviewDoorMask!.Contains(aisle).Should().BeTrue("两排之间的过道在座位区蒙版内");
+
+        h.Vm.OnPreviewBoardClicked(aisle);
+
+        h.Vm.DoorItems.Should().BeEmpty("过道位于布局中间，禁止放置门");
+    }
+
+    [AvaloniaFact]
+    public async Task 门模式_点击蒙版内已有门_仍可删除()
+    {
+        var layout = GridLayout(rows: 3, columns: 3);
+        var meta = (GridLayoutMetadata)layout.Metadata;
+        var seatCenter = SeatGeometryHelper.GetPosition(new GridSeat { Row = 2, Column = 2 }, meta);
+        layout.Obstacles.Add(Door("o1", x: seatCenter.X - 18, y: seatCenter.Y - 12));
+        var h = await CreateLoadedAsync(layout);
+        h.Vm.ToggleDoorPlacingCommand.Execute(null);
+        var overlay = h.Vm.PreviewSnapshot!.Overlays!.Single(o => o.IsDoor);
+        var center = new Point(overlay.X + 18, overlay.Y + 12);
+        h.Vm.PreviewDoorMask!.Contains(center).Should().BeTrue("测试门应位于座位区蒙版内");
+
+        h.Vm.OnPreviewBoardClicked(center);
+
+        h.Vm.DoorItems.Should().BeEmpty("蒙版只禁止新增，蒙版内已有门仍可点击删除");
+    }
+
+    [AvaloniaFact]
     public async Task 门模式_可连续放置两个门_分别点击删除()
     {
         var h = await CreateLoadedAsync(GridLayout());
         h.Vm.ToggleDoorPlacingCommand.Execute(null);
-        var first = BoardCenter(h.Vm);
-        var second = new Point(first.X - 80, first.Y);
+        var first = PerimeterClick(h.Vm);
+        var second = new Point(first.X + 80, first.Y);
 
         h.Vm.OnPreviewBoardClicked(first);
         h.Vm.OnPreviewBoardClicked(second);
@@ -148,7 +203,7 @@ public class VenueDoorPlacementTests
         h.Vm.SelectedLayoutType = LayoutType.Polar;
         await WaitUntilAsync(() => h.Vm.PreviewSnapshot?.Seats.Any(s => s.Ring is not null) == true);
         h.Vm.ToggleDoorPlacingCommand.Execute(null);
-        var click = BoardCenter(h.Vm);
+        var click = PerimeterClick(h.Vm);
 
         h.Vm.OnPreviewBoardClicked(click);
 
@@ -182,6 +237,24 @@ public class VenueDoorPlacementTests
     }
 
     [AvaloniaFact]
+    public async Task Polar会场_点击圆盘蒙版内_不放置门()
+    {
+        var h = await CreateLoadedAsync(GridLayout());
+        h.Vm.SelectedLayoutType = LayoutType.Polar;
+        await WaitUntilAsync(() => h.Vm.PreviewSnapshot?.Seats.Any(s => s.Ring is not null) == true);
+        h.Vm.ToggleDoorPlacingCommand.Execute(null);
+        var mask = h.Vm.PreviewDoorMask!;
+        mask.Shape.Should().Be(DoorPlacementMaskShape.Circle);
+        var center = new Point(
+            mask.Bounds.X + (mask.Bounds.Width / 2),
+            mask.Bounds.Y + (mask.Bounds.Height / 2));
+
+        h.Vm.OnPreviewBoardClicked(center);
+
+        h.Vm.DoorItems.Should().BeEmpty("圆心及环内区域禁止放置门");
+    }
+
+    [AvaloniaFact]
     public async Task 列表删除远端门_立即重建预览_随后点击位置正确()
     {
         var farDoor = new Obstacle
@@ -205,7 +278,7 @@ public class VenueDoorPlacementTests
             .Should().BeFalse("删除门后预览必须同步重建");
         h.Vm.PreviewSnapshot!.BoardWidth.Should().BeLessThan(oldBoardWidth);
 
-        var click = BoardCenter(h.Vm);
+        var click = PerimeterClick(h.Vm);
         h.Vm.OnPreviewBoardClicked(click);
 
         var door = h.Vm.DoorItems.Should().ContainSingle().Subject;

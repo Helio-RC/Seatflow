@@ -86,7 +86,7 @@ public class VenueDoorNamingTests
 
         h.Vm.RemoveDoorCommand.Execute(h.Vm.DoorItems[0]);
         h.Vm.ToggleDoorPlacingCommand.Execute(null);
-        h.Vm.OnPreviewBoardClicked(BoardCenter(h.Vm));
+        h.Vm.OnPreviewBoardClicked(PerimeterClick(h.Vm));
 
         h.Vm.DoorItems.Should().HaveCount(2);
         h.Vm.DoorItems[0].Label.Should().Be(DoorName(2), "删掉门 1 后，原门 2 不应被重排成门 1");
@@ -100,7 +100,7 @@ public class VenueDoorNamingTests
         var h = await CreateLoadedAsync(layout);
 
         h.Vm.ToggleDoorPlacingCommand.Execute(null);
-        h.Vm.OnPreviewBoardClicked(BoardCenter(h.Vm));
+        h.Vm.OnPreviewBoardClicked(PerimeterClick(h.Vm));
 
         h.Vm.DoorItems.Should().HaveCount(2);
         h.Vm.DoorItems[0].Label.Should().Be(DoorName(4), "已有门名重载后保持不变");
@@ -117,7 +117,7 @@ public class VenueDoorNamingTests
         var h = await CreateLoadedAsync(layout);
 
         h.Vm.ToggleDoorPlacingCommand.Execute(null);
-        h.Vm.OnPreviewBoardClicked(BoardCenter(h.Vm));
+        h.Vm.OnPreviewBoardClicked(PerimeterClick(h.Vm));
 
         h.Vm.DoorItems.Should().HaveCount(3);
         h.Vm.DoorItems[0].Label.Should().Be(DoorName(1));

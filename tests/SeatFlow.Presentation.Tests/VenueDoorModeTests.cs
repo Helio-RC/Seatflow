@@ -152,7 +152,7 @@ public class VenueDoorModeTests
         h.Vm.GridRows = 4;
         h.Vm.PreviewSnapshot!.Seats.Should().HaveCount(12, "门模式中参数变化不走去抖");
 
-        var click = BoardCenter(h.Vm);
+        var click = PerimeterClick(h.Vm);
         h.Vm.OnPreviewBoardClicked(click);
 
         var overlay = h.Vm.PreviewSnapshot!.Overlays!

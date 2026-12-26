@@ -200,9 +200,10 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     [NotifyPropertyChangedFor(nameof(ShowPreviewDragHint))]
     public partial bool IsPickingDisabledSeats { get; set; }
 
-    /// <summary>门放置模式（Grid/Polar 共用；点击预览空白放门、点击已有门删除）。</summary>
+    /// <summary>门放置模式（Grid/Polar 共用；点击预览四周放门、点击已有门删除）。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPreviewDragHint))]
+    [NotifyPropertyChangedFor(nameof(IsDoorMaskVisible))]
     public partial bool IsPlacingDoors { get; set; }
 
     /// <summary>预览标题的非模式提示（左键拖动）是否显示。</summary>
@@ -288,6 +289,12 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     /// </summary>
     public SeatLayoutSnapshot? PreviewSnapshot => _previewState.Snapshot;
 
+    /// <summary>门模式中座位区（含内部过道）的禁止放置蒙版；无座位时为 null。坐标与预览板面一致。</summary>
+    public DoorPlacementMask? PreviewDoorMask => _previewState.DoorMask;
+
+    /// <summary>门模式下是否显示座位区蒙版（存在可计算蒙版的座位预览时）。</summary>
+    public bool IsDoorMaskVisible => IsPlacingDoors && _previewState.DoorMask is not null;
+
     /// <summary>预览座位数（状态栏展示）。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreviewSeatCountDisplay))]
@@ -351,8 +358,11 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
     private readonly HashSet<(int Ring, double Angle)> _pendingPolarDisabledToggles = [];
 
-    /// <summary>预览快照与板面↔存储坐标映射的成对不可变状态（整体替换，避免半更新）。</summary>
-    private readonly record struct PreviewState(SeatLayoutSnapshot? Snapshot, PreviewPlacementMap? Map);
+    /// <summary>预览快照、板面↔存储坐标映射与座位区蒙版的一组不可变状态（整体替换，避免半更新）。</summary>
+    private readonly record struct PreviewState(
+        SeatLayoutSnapshot? Snapshot,
+        PreviewPlacementMap? Map,
+        DoorPlacementMask? DoorMask);
 
     private PreviewState _previewState;
 
@@ -762,6 +772,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
     /// <summary>
     /// 门模式点击预览板面：命中已有门删除；否则以点击点为门中心放一扇门。
+    /// 门只能放在座位区（含内部过道）之外：点击蒙版内不新增；已有门（含蒙版内）仍可点击删除。
     /// 允许点击当前板面外的画布留白：门可成为新的包围盒边界，预览板面会自动扩展
     /// （归一化时按 24px 内容留白重算尺寸）；门集合增删会同步重建预览与映射。
     /// </summary>
@@ -786,6 +797,10 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 return;
             }
         }
+
+        // 座位区（含内部过道）由模糊蒙版标示，门只允许放在会场四周。
+        if (preview.DoorMask?.Contains(boardPoint) == true)
+            return;
 
         if (!map.TryToStored(boardPoint, out var storedCenter))
             return;
@@ -1290,8 +1305,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 RegenerateColumnRowCountOptions();
             }
 
-            var (snapshot, placementMap) = BuildPreviewSnapshot();
-            SetPreviewState(snapshot, placementMap);
+            var (snapshot, placementMap, doorMask) = BuildPreviewSnapshot();
+            SetPreviewState(snapshot, placementMap, doorMask);
             PreviewSeatCount = snapshot.Seats.Count;
         }
         catch (Exception ex)
@@ -1302,13 +1317,16 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         }
     }
 
-    private void SetPreviewState(SeatLayoutSnapshot? snapshot, PreviewPlacementMap? map)
+    private void SetPreviewState(
+        SeatLayoutSnapshot? snapshot, PreviewPlacementMap? map, DoorPlacementMask? doorMask = null)
     {
-        _previewState = new PreviewState(snapshot, map);
+        _previewState = new PreviewState(snapshot, map, doorMask);
         OnPropertyChanged(nameof(PreviewSnapshot));
+        OnPropertyChanged(nameof(PreviewDoorMask));
+        OnPropertyChanged(nameof(IsDoorMaskVisible));
     }
 
-    private (SeatLayoutSnapshot Snapshot, PreviewPlacementMap? Map) BuildPreviewSnapshot()
+    private (SeatLayoutSnapshot Snapshot, PreviewPlacementMap? Map, DoorPlacementMask? Mask) BuildPreviewSnapshot()
     {
         if (SelectedLayoutType == LayoutType.Grid)
         {
@@ -1317,16 +1335,18 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 _pendingGridDisabledToggles,
                 DoorItems.Select(CreateDoorOverlay).ToList(),
                 out var gridMap);
-            return (gridSnapshot, gridMap);
+            return (gridSnapshot, gridMap, DoorPlacementMask.FromGridSeats(gridSnapshot));
         }
 
         var seats = new List<SeatVisual>();
         var overlays = new List<BoardOverlay>();
+        PolarLayoutMetadata? polarMeta = null;
 
         switch (SelectedLayoutType)
         {
             case LayoutType.Polar:
-                BuildPolarPreview(seats, overlays);
+                polarMeta = BuildPolarMetadata(GetEffectivePolarEmptyPositions());
+                BuildPolarPreview(polarMeta, seats, overlays);
                 break;
             case LayoutType.Freeform:
                 BuildFreeformPreview(seats, overlays);
@@ -1334,12 +1354,16 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         }
 
         var snapshot = SeatLayoutSnapshotNormalizer.Normalize(seats, overlays, out var offsetX, out var offsetY);
-        return (snapshot, new PreviewPlacementMap(offsetX, offsetY, 1, 1));
+        var map = new PreviewPlacementMap(offsetX, offsetY, 1, 1);
+        var mask = polarMeta is null
+            ? null
+            : DoorPlacementMask.FromPolarSeats(
+                snapshot, map.ToBoard(new Point(polarMeta.OriginX, polarMeta.OriginY)));
+        return (snapshot, map, mask);
     }
 
-    private void BuildPolarPreview(List<SeatVisual> seats, List<BoardOverlay> overlays)
+    private void BuildPolarPreview(PolarLayoutMetadata meta, List<SeatVisual> seats, List<BoardOverlay> overlays)
     {
-        var meta = BuildPolarMetadata(GetEffectivePolarEmptyPositions());
         var layout = PolarLayoutBuilder.BuildPolar(meta);
         int totalRings = meta.RingSeatCounts.Count > 0 ? meta.RingSeatCounts.Count : meta.Rings;
 

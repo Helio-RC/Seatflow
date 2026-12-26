@@ -80,13 +80,33 @@
         Padding="0"
         Classes="sf-inset"
         ClipToBounds="True">
-        <controls:SeatingCanvas
-          x:Name="PreviewCanvas"
-          BoardClicked="OnPreviewBoardClicked"
-          IsDoorPicking="{Binding IsPlacingDoors}"
-          IsSeatPicking="{Binding IsPickingDisabledSeats}"
-          SeatClicked="OnPreviewSeatClicked"
-          Snapshot="{Binding PreviewSnapshot}" />
+        <Grid>
+          <controls:SeatingCanvas
+            x:Name="PreviewCanvas"
+            BoardClicked="OnPreviewBoardClicked"
+            IsDoorPicking="{Binding IsPlacingDoors}"
+            IsSeatPicking="{Binding IsPickingDisabledSeats}"
+            SeatClicked="OnPreviewSeatClicked"
+            Snapshot="{Binding PreviewSnapshot}" />
+          <!--  门模式：座位区（含内部过道）盖模糊蒙版，仅允许在会场四周放门  -->
+          <Canvas
+            x:Name="DoorMaskLayer"
+            ClipToBounds="True"
+            IsHitTestVisible="False">
+            <Border
+              x:Name="DoorMask"
+              Background="{DynamicResource SfDoorMaskBrush}"
+              BorderBrush="{DynamicResource SfBorderStrongBrush}"
+              BorderThickness="1"
+              ClipToBounds="True"
+              IsHitTestVisible="False"
+              IsVisible="{Binding IsDoorMaskVisible}">
+              <Border.BackdropEffect>
+                <BlurEffect Radius="6" />
+              </Border.BackdropEffect>
+            </Border>
+          </Canvas>
+        </Grid>
       </Border>
     </DockPanel>
   </Border>

@@ -59,6 +59,7 @@
 
       <!--  遮罩 / 阴影  -->
       <Color x:Key="SfModalMaskColor">#73101A18</Color>
+      <Color x:Key="SfDoorMaskColor">#4D101A18</Color>
       <BoxShadows x:Key="SfShadowPop">0 8 24 0 #2416202B</BoxShadows>
 
       <!--  ══ Fluent 覆盖：强调色族 ══  -->
@@ -142,6 +143,7 @@
 
       <!--  遮罩 / 阴影  -->
       <Color x:Key="SfModalMaskColor">#A6101420</Color>
+      <Color x:Key="SfDoorMaskColor">#66101420</Color>
       <BoxShadows x:Key="SfShadowPop">0 8 24 0 #80000000</BoxShadows>
 
       <!--  ══ Fluent 覆盖：强调色族 ══  -->
@@ -218,5 +220,6 @@
   <SolidColorBrush x:Key="SfFixedBrush" Color="{DynamicResource SfFixedColor}" />
 
   <SolidColorBrush x:Key="SfModalMaskBrush" Color="{DynamicResource SfModalMaskColor}" />
+  <SolidColorBrush x:Key="SfDoorMaskBrush" Color="{DynamicResource SfDoorMaskColor}" />
   <!--  弹层阴影 SfShadowPop 定义在各主题字典内（BoxShadows 不支持内嵌动态资源）  -->
 </ResourceDictionary>

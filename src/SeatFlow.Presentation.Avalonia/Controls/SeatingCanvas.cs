@@ -213,6 +213,20 @@ public sealed partial class SeatingCanvas : Control
         return null;
     }
 
+    /// <summary>
+    /// 把板面坐标矩形换算为当前缩放/平移下的控件坐标（会场页门模式蒙版定位用）。
+    /// 与 <see cref="ToBoard"/> 使用同一套适配视口/居中/平移规则。
+    /// </summary>
+    public Rect BoardRectToCanvas(Rect boardRect)
+    {
+        var offset = GetContentOffsetFor(Bounds.Size, Zoom, Snapshot) + PanOffset;
+        return new Rect(
+            offset.X + (boardRect.X * Zoom),
+            offset.Y + (boardRect.Y * Zoom),
+            boardRect.Width * Zoom,
+            boardRect.Height * Zoom);
+    }
+
     /// <summary>外部拖拽悬停目标高亮（null 清除）。</summary>
     public void SetDropTarget(string? seatId)
     {

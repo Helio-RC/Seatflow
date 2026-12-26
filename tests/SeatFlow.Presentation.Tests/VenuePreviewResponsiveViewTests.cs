@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentAssertions;
@@ -249,22 +250,26 @@ public class VenuePreviewResponsiveViewTests
         canvas.Zoom = Math.Clamp(fit, SeatingCanvas.MinZoom, SeatingCanvas.MaxZoom);
         canvas.PanOffset = default;
 
-        var click = ToWindowPoint(canvas, window, new Point(snapshot.BoardWidth / 2, snapshot.BoardHeight / 2));
+        var click = ToWindowPoint(canvas, window, new Point(snapshot.BoardWidth + 8, snapshot.BoardHeight / 2));
         window.MouseDown(click, MouseButton.Left);
         window.MouseUp(click, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
 
         vm.DoorItems.Should().ContainSingle("视图预览的点击应经 BoardClicked 转给 VM 放置门");
+        vm.PreviewSnapshot!.BoardWidth.Should().BeGreaterThan(snapshot.BoardWidth, "板面外的门应自动扩展画布");
+        var door = vm.PreviewSnapshot!.Overlays!.Single(o => o.IsDoor);
+        var deleteClick = ToWindowPoint(canvas, window, new Point(door.X + 18, door.Y + 12));
 
-        window.MouseDown(click, MouseButton.Left);
-        window.MouseUp(click, MouseButton.Left);
+        window.MouseDown(deleteClick, MouseButton.Left);
+        window.MouseUp(deleteClick, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
 
         vm.DoorItems.Should().BeEmpty("再次点击已放置的门应删除");
     }
 
     [AvaloniaFact]
-    public async Task 视图_点击当前板面外的画布留白_也能放门并自动扩展板面()
+    public async Task 视图_门模式显示座位区模糊蒙版_点击蒙版内不放置门_退出后隐藏()
     {
         var vm = await CreateLoadedVmAsync();
         var view = new VenueConfigurationView { DataContext = vm };
@@ -279,27 +284,52 @@ public class VenuePreviewResponsiveViewTests
 
         var side = view.FindControl<VenuePreviewCard>("SidePreviewCard")!;
         var canvas = side.FindControl<SeatingCanvas>("PreviewCanvas")!;
-        var before = vm.PreviewSnapshot!;
+        var maskVisual = side.FindControl<Border>("DoorMask")!;
+        maskVisual.IsVisible.Should().BeTrue("门模式应显示座位区蒙版");
+        maskVisual.IsHitTestVisible.Should().BeFalse("蒙版不能拦截画布点击");
+        maskVisual.BackdropEffect.Should().BeOfType<BlurEffect>("蒙版应使用模糊效果");
+
+        await WaitUntilAsync(() =>
+        {
+            var mask = vm.PreviewDoorMask;
+            if (mask is null || !maskVisual.IsVisible || maskVisual.Bounds.Width <= 0)
+                return false;
+
+            var expected = canvas.BoardRectToCanvas(mask.Bounds);
+            var topLeft = maskVisual.TranslatePoint(new Point(0, 0), canvas);
+            return topLeft is not null
+                && Math.Abs(topLeft.Value.X - expected.X) < 1.5
+                && Math.Abs(topLeft.Value.Y - expected.Y) < 1.5
+                && Math.Abs(maskVisual.Bounds.Width - expected.Width) < 1.5
+                && Math.Abs(maskVisual.Bounds.Height - expected.Height) < 1.5;
+        });
+
+        // 固定缩放后点击蒙版中心：蒙版下方的画布仍可点击，但 VM 拒绝在座位区中间放门。
         canvas.AutoFit = false;
+        var snapshot = vm.PreviewSnapshot!;
         var fit = Math.Min(
-            (canvas.Bounds.Width - (SeatingCanvas.BoardMargin * 2)) / before.BoardWidth,
-            (canvas.Bounds.Height - (SeatingCanvas.BoardMargin * 2)) / before.BoardHeight);
+            (canvas.Bounds.Width - (SeatingCanvas.BoardMargin * 2)) / snapshot.BoardWidth,
+            (canvas.Bounds.Height - (SeatingCanvas.BoardMargin * 2)) / snapshot.BoardHeight);
         canvas.Zoom = Math.Clamp(fit, SeatingCanvas.MinZoom, SeatingCanvas.MaxZoom);
         canvas.PanOffset = default;
         window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
 
-        var clickBoard = new Point(before.BoardWidth + 8, before.BoardHeight / 2);
-        var clickCanvas = ToCanvasPoint(canvas, clickBoard);
-        clickCanvas.X.Should().BeInRange(0, canvas.Bounds.Width, "点击位置应是画布内、当前板面外的一处留白");
-        clickCanvas.Y.Should().BeInRange(0, canvas.Bounds.Height);
-        var click = ToWindowPoint(canvas, window, clickBoard);
-
+        var mask = vm.PreviewDoorMask!;
+        var center = new Point(
+            mask.Bounds.X + (mask.Bounds.Width / 2),
+            mask.Bounds.Y + (mask.Bounds.Height / 2));
+        var click = ToWindowPoint(canvas, window, center);
         window.MouseDown(click, MouseButton.Left);
         window.MouseUp(click, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
 
-        vm.DoorItems.Should().ContainSingle("板面外的画布留白同样应能放置门");
-        vm.PreviewSnapshot!.BoardWidth.Should().BeGreaterThan(before.BoardWidth, "门超出当前板面时预览板面应自动扩展");
+        vm.DoorItems.Should().BeEmpty("点击座位区蒙版内不能放置门");
+
+        vm.ToggleDoorPlacingCommand.Execute(null);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        maskVisual.IsVisible.Should().BeFalse("退出门模式后应隐藏蒙版");
     }
 
     [AvaloniaFact]

@@ -2199,7 +2199,7 @@
     <value>门 {0}</value>
   </data>
   <data name="Venue_DoorPickHint" xml:space="preserve">
-    <value>点击任意位置放置门（超出时画布自动扩展），再次点击已有门删除</value>
+    <value>门仅能放置在会场的四周；点击留白放门，点击已有门删除</value>
   </data>
   <data name="Venue_DoorSection" xml:space="preserve">
     <value>门</value>
