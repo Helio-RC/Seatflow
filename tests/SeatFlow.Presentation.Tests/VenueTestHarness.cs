@@ -29,6 +29,7 @@ internal static class VenueTestHarness
         double vertical = 45,
         double intra = 40,
         double inter = 32,
+        List<int>? columnRowCounts = null,
         string id = "v1",
         string name = "测试会场")
         => new()
@@ -47,6 +48,7 @@ internal static class VenueTestHarness
                 SeatsPerDesk = 2,
                 IntraDeskSpacing = intra,
                 InterDeskSpacing = inter,
+                ColumnRowCounts = columnRowCounts ?? [],
             },
             Obstacles = doors is null ? [] : [.. doors],
         };
@@ -97,6 +99,9 @@ internal static class VenueTestHarness
         await WaitUntilAsync(() => vm.LayoutName == layout.Name && vm.PreviewSnapshot is not null);
         return new LoadedVenue { Vm = vm, Facade = facade, Saved = saved };
     }
+
+    internal static async Task<VenueConfigurationViewModel> CreateLoadedVmAsync(ClassroomLayoutDefinition layout)
+        => (await CreateLoadedAsync(layout)).Vm;
 
     internal static VenueConfigurationViewModel CreateUnloadedVm()
         => new(
