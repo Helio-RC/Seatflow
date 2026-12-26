@@ -94,7 +94,28 @@ public class VenueDoorNamingTests
     }
 
     [AvaloniaFact]
-    public async Task 重载后新增门_不复用已删序号()
+    public async Task 清空所有门后新增_从门1重新开始递增()
+    {
+        var layout = GridLayout(
+            rows: 2,
+            columns: 2,
+            doors: [Door("o1", label: DoorName(1)), Door("o2", label: DoorName(4)), Door("o3", label: DoorName(7))]);
+        var h = await CreateLoadedAsync(layout);
+        foreach (var door in h.Vm.DoorItems.ToList())
+            h.Vm.RemoveDoorCommand.Execute(door);
+        h.Vm.DoorItems.Should().BeEmpty();
+
+        h.Vm.ToggleDoorPlacingCommand.Execute(null);
+        h.Vm.OnPreviewBoardClicked(PerimeterClick(h.Vm));
+        h.Vm.OnPreviewBoardClicked(PerimeterClick(h.Vm));
+
+        h.Vm.DoorItems.Should().HaveCount(2);
+        h.Vm.DoorItems[0].Label.Should().Be(DoorName(1), "清空所有门后，新门应从门 1 重新开始");
+        h.Vm.DoorItems[1].Label.Should().Be(DoorName(2), "仍有门时继续递增");
+    }
+
+    [AvaloniaFact]
+    public async Task 重载后未清空_新增门继续递增不复用空号()
     {
         var layout = GridLayout(rows: 2, columns: 2, doors: [Door("o1", label: DoorName(4))]);
         var h = await CreateLoadedAsync(layout);

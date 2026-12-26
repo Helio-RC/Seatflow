@@ -805,6 +805,9 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         if (!map.TryToStored(boardPoint, out var storedCenter))
             return;
 
+        // 清空全部门后从「门 1」重新开始；只要还有门就继续递增，不重排已有门名。
+        if (DoorItems.Count == 0)
+            _nextDoorNumber = 1;
         var defaultLabel = string.Format(Resources.Venue_DoorFmt, _nextDoorNumber++);
         var newDoor = new DoorItem(
             storedCenter.X - (DoorVisualWidth / 2 / map.ScaleX),
@@ -1571,7 +1574,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         return new DoorItem(obstacle.X, obstacle.Y, label, id, defaultLabel);
     }
 
-    /// <summary>取门名末尾数字（「门 4」/「Door 4」→ 4），用于重载后不复用已删序号。</summary>
+    /// <summary>取门名末尾数字（「门 4」/「Door 4」→ 4），用于加载时初始化新门的递增序号。</summary>
     private static int ExtractTrailingDoorNumber(string? label)
     {
         if (string.IsNullOrWhiteSpace(label)) return 0;
