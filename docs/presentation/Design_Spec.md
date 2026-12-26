@@ -130,7 +130,7 @@
     （右列宽 40%，限制 380–520px；配置列独立滚动，画布高度随视口自适应、最小 380px），窄屏回到配置下方；
     窄屏进入禁用座位/门放置模式时自动滚动到预览卡片（保证画布可见），宽屏/退出/保存不滚。该阈值复用
     `LayoutBreakpoints.Compact`，由编辑区容器实测驱动，属 ADR-015 的页面级例外；
-  - **会场页门选择模式**：座位区（含内部过道）覆盖 `SfDoorMaskBrush` + `BlurEffect` 模糊蒙版，蒙版内禁止新增门
+  - **会场页门选择模式**：座位区（含内部过道）覆盖 `SfDoorMaskBrush` + `BlurEffect` 模糊蒙版（Polar 圆盘按座位/讲台内容范围裁剪），蒙版内禁止新增门
     （已有门仍可点击删除），门只允许放在会场四周；提示「门仅能放置在会场的四周」；
   - 断点常量 `LayoutBreakpoints.Compact=900 / Phone=600`；桌面窗口最小 360×480（可缩到手机比例）。
 - 新增样式类：`sf-tabbar`（底部 Tab 容器）/ `sf-tab`（Tab 项，含 `sf-active` 高亮）/ `sf-takeover-header`（全屏面板返回头部）/ `sf-hold`（长按按钮：悬停换文案 + 按下 400ms 渐深；内容需按约定放 `sf-hold-label` / `sf-hold-label-hover` 两段文案，长按进行中由 code-behind 挂 `sf-holding`）。

@@ -2,6 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using SeatFlow.Presentation.Avalonia.Controls;
 using SeatFlow.Presentation.Avalonia.Services;
 using SeatFlow.Presentation.Avalonia.ViewModels;
@@ -106,6 +107,10 @@ public partial class VenuePreviewCard : UserControl
         DoorMask.CornerRadius = mask.Shape == DoorPlacementMaskShape.Circle
             ? new CornerRadius(Math.Min(rect.Width, rect.Height) / 2)
             : default;
+        // Polar 的圆盘按内容包围矩形（座位/讲台）裁剪，避免部分角度布局（如半圆）时蒙版越出板面。
+        DoorMaskLayer.Clip = mask.ClipBounds is { } clip
+            ? new RectangleGeometry(PreviewCanvas.BoardRectToCanvas(clip))
+            : null;
     }
 
     private void OnPreviewSeatClicked(object? sender, SeatEventArgs e)

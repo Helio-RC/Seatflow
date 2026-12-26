@@ -333,6 +333,56 @@ public class VenuePreviewResponsiveViewTests
     }
 
     [AvaloniaFact]
+    public async Task 视图_Polar半圆门模式_蒙版按内容裁剪不越出板面()
+    {
+        var vm = await CreateLoadedVmAsync();
+        var view = new VenueConfigurationView { DataContext = vm };
+        var window = new Window { Width = 1300, Height = 800, Content = view };
+        window.Show();
+        window.UpdateLayout();
+        await WaitUntilAsync(() => vm.PreviewLayout.IsPreviewSideBySide);
+
+        vm.SelectedLayoutType = SeatFlow.Core.Models.LayoutType.Polar;
+        vm.PolarStartAngle = 0;
+        vm.PolarEndAngle = 180;
+        // 半圆布局的圆盘顶部会超出座位区包围盒（即本次修复要裁剪的部分）。
+        await WaitUntilAsync(() =>
+            vm.PreviewSnapshot?.Seats.Any(s => s.Ring is not null) == true
+            && vm.PreviewDoorMask is { Bounds.Y: < -1 });
+
+        vm.ToggleDoorPlacingCommand.Execute(null);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var side = view.FindControl<VenuePreviewCard>("SidePreviewCard")!;
+        var canvas = side.FindControl<SeatingCanvas>("PreviewCanvas")!;
+        var layer = side.FindControl<Canvas>("DoorMaskLayer")!;
+        var mask = vm.PreviewDoorMask!;
+        var clipBoard = mask.ClipBounds!.Value;
+        mask.Bounds.Y.Should().BeLessThan(clipBoard.Y, "圆盘顶部超出内容区，原始圆盘大于板面");
+
+        await WaitUntilAsync(() =>
+        {
+            if (layer.Clip is not RectangleGeometry geometry)
+                return false;
+
+            var expected = canvas.BoardRectToCanvas(clipBoard);
+            return Math.Abs(geometry.Rect.X - expected.X) < 1.5
+                && Math.Abs(geometry.Rect.Y - expected.Y) < 1.5
+                && Math.Abs(geometry.Rect.Width - expected.Width) < 1.5
+                && Math.Abs(geometry.Rect.Height - expected.Height) < 1.5;
+        });
+
+        var board = canvas.BoardRectToCanvas(
+            new Rect(0, 0, vm.PreviewSnapshot!.BoardWidth, vm.PreviewSnapshot.BoardHeight));
+        var clip = canvas.BoardRectToCanvas(clipBoard);
+        clip.X.Should().BeGreaterThanOrEqualTo(board.X - 0.5);
+        clip.Y.Should().BeGreaterThanOrEqualTo(board.Y - 0.5);
+        clip.Right.Should().BeLessThanOrEqualTo(board.Right + 0.5);
+        clip.Bottom.Should().BeLessThanOrEqualTo(board.Bottom + 0.5);
+    }
+
+    [AvaloniaFact]
     public async Task 门名称_回车立即规范化并回退默认名()
     {
         var h = await CreateLoadedAsync(GridLayout(rows: 4, columns: 4, doors: [Door("o1")]));

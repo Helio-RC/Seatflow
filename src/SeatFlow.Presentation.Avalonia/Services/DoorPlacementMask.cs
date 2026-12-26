@@ -17,15 +17,22 @@ public enum DoorPlacementMaskShape
 /// <summary>
 /// 门模式下坐标位于座位区（含内部过道）的禁止放置区域蒙版，使用预览板面坐标（已归一化）。
 /// Grid 为全部座位的包围矩形；Polar 为以极坐标原点为圆心、覆盖全部座位的圆盘。
+/// Polar 圆盘另按布局内容（座位/讲台，不含门）的包围矩形裁剪（<see cref="ClipBounds"/>），
+/// 避免只占部分角度时圆盘越出内容区/板面；Grid 无需额外裁剪。
 /// 门只允许放在蒙版之外（会场四周）；已有门（包括蒙版内的门）仍可点击删除。
 /// </summary>
-public sealed record DoorPlacementMask(DoorPlacementMaskShape Shape, Rect Bounds)
+public sealed record DoorPlacementMask(DoorPlacementMaskShape Shape, Rect Bounds, Rect? ClipBounds = null)
 {
     /// <summary>判断板面坐标是否落在禁止放置区域内。</summary>
     public bool Contains(Point boardPoint)
-        => Shape == DoorPlacementMaskShape.Circle
+    {
+        if (ClipBounds is { } clip && !clip.Contains(boardPoint))
+            return false;
+
+        return Shape == DoorPlacementMaskShape.Circle
             ? IsInsideCircle(boardPoint)
             : Bounds.Contains(boardPoint);
+    }
 
     /// <summary>构建 Grid 座位区蒙版；无座位时返回 null。</summary>
     public static DoorPlacementMask? FromGridSeats(SeatLayoutSnapshot snapshot)
@@ -60,18 +67,38 @@ public sealed record DoorPlacementMask(DoorPlacementMaskShape Shape, Rect Bounds
             return null;
 
         var radius = 0.0;
+        double minX = double.MaxValue, minY = double.MaxValue;
+        double maxX = double.MinValue, maxY = double.MinValue;
         foreach (var seat in snapshot.Seats)
         {
+            minX = Math.Min(minX, seat.X);
+            minY = Math.Min(minY, seat.Y);
+            maxX = Math.Max(maxX, seat.X + seat.Width);
+            maxY = Math.Max(maxY, seat.Y + seat.Height);
             radius = Math.Max(radius, MaxCornerDistance(
                 boardOrigin, seat.X, seat.Y, seat.X + seat.Width, seat.Y + seat.Height));
         }
 
-        if (radius <= 0)
+        // 讲台等非门覆盖物也属于布局内容；裁剪框包含它们，避免蒙版从讲台中间切断。
+        if (snapshot.Overlays is { Count: > 0 })
+        {
+            foreach (var overlay in snapshot.Overlays)
+            {
+                if (overlay.IsDoor) continue;
+                minX = Math.Min(minX, overlay.X);
+                minY = Math.Min(minY, overlay.Y);
+                maxX = Math.Max(maxX, overlay.X + overlay.Width);
+                maxY = Math.Max(maxY, overlay.Y + overlay.Height);
+            }
+        }
+
+        if (radius <= 0 || maxX <= minX || maxY <= minY)
             return null;
 
         return new DoorPlacementMask(
             DoorPlacementMaskShape.Circle,
-            new Rect(boardOrigin.X - radius, boardOrigin.Y - radius, radius * 2, radius * 2));
+            new Rect(boardOrigin.X - radius, boardOrigin.Y - radius, radius * 2, radius * 2),
+            new Rect(minX, minY, maxX - minX, maxY - minY));
     }
 
     private bool IsInsideCircle(Point point)
