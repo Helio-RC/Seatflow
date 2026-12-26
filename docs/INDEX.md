@@ -56,7 +56,8 @@ README.md                     ← 项目入口，功能概览 + 开发状态
         ├── 2026-10-03-velopack-delta-chain-cache.md
         ├── 2026-11-08-api-base-migration.md
         ├── 2026-11-28-xlsx-workspace-recovery.md
-        └── 2026-12-09-web-pwa.md
+        ├── 2026-12-09-web-pwa.md
+        └── 2026-12-26-venue-door-pick-and-adaptive-preview.md ← 会场页门点击放置与自适应预览
 ```
 
 ## 文档职责与联动规则

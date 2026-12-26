@@ -761,8 +761,9 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     }
 
     /// <summary>
-    /// 门模式点击预览板面：命中已有门删除；点击空白处则以点击点为门中心放一扇门，
-    /// 并把门完整夹在当前内容边界内。门集合增删会同步重建预览与映射。
+    /// 门模式点击预览板面：命中已有门删除；否则以点击点为门中心放一扇门。
+    /// 允许点击当前板面外的画布留白：门可成为新的包围盒边界，预览板面会自动扩展
+    /// （归一化时按 24px 内容留白重算尺寸）；门集合增删会同步重建预览与映射。
     /// </summary>
     public void OnPreviewBoardClicked(Point boardPoint)
     {
@@ -786,17 +787,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             }
         }
 
-        var snapshot = preview.Snapshot;
-        if (snapshot is null) return;
-
-        var padding = SeatLayoutSnapshotNormalizer.ContentPadding;
-        var minX = padding;
-        var minY = padding;
-        var maxX = Math.Max(minX, snapshot.BoardWidth - padding);
-        var maxY = Math.Max(minY, snapshot.BoardHeight - padding);
-        var centerX = ClampDoorCenter(boardPoint.X, minX, maxX, DoorVisualWidth / 2);
-        var centerY = ClampDoorCenter(boardPoint.Y, minY, maxY, DoorVisualHeight / 2);
-        if (!map.TryToStored(new Point(centerX, centerY), out var storedCenter))
+        if (!map.TryToStored(boardPoint, out var storedCenter))
             return;
 
         var defaultLabel = string.Format(Resources.Venue_DoorFmt, _nextDoorNumber++);
@@ -805,14 +796,6 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             storedCenter.Y - (DoorVisualHeight / 2 / map.ScaleY),
             defaultLabel);
         DoorItems.Add(newDoor);
-    }
-
-    /// <summary>把门中心夹到内容边界内（按门半宽/半高内缩；内容比门窄时居中）。</summary>
-    private static double ClampDoorCenter(double value, double min, double max, double halfSize)
-    {
-        if (max - min <= halfSize * 2)
-            return (min + max) / 2;
-        return Math.Clamp(value, min + halfSize, max - halfSize);
     }
 
     // ═══════════════════════════════════════════════

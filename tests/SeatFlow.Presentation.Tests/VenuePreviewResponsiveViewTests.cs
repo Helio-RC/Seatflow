@@ -264,6 +264,45 @@ public class VenuePreviewResponsiveViewTests
     }
 
     [AvaloniaFact]
+    public async Task 视图_点击当前板面外的画布留白_也能放门并自动扩展板面()
+    {
+        var vm = await CreateLoadedVmAsync();
+        var view = new VenueConfigurationView { DataContext = vm };
+        var window = new Window { Width = 1300, Height = 800, Content = view };
+        window.Show();
+        window.UpdateLayout();
+        await WaitUntilAsync(() => vm.PreviewLayout.IsPreviewSideBySide);
+
+        vm.ToggleDoorPlacingCommand.Execute(null);
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+
+        var side = view.FindControl<VenuePreviewCard>("SidePreviewCard")!;
+        var canvas = side.FindControl<SeatingCanvas>("PreviewCanvas")!;
+        var before = vm.PreviewSnapshot!;
+        canvas.AutoFit = false;
+        var fit = Math.Min(
+            (canvas.Bounds.Width - (SeatingCanvas.BoardMargin * 2)) / before.BoardWidth,
+            (canvas.Bounds.Height - (SeatingCanvas.BoardMargin * 2)) / before.BoardHeight);
+        canvas.Zoom = Math.Clamp(fit, SeatingCanvas.MinZoom, SeatingCanvas.MaxZoom);
+        canvas.PanOffset = default;
+        window.UpdateLayout();
+
+        var clickBoard = new Point(before.BoardWidth + 8, before.BoardHeight / 2);
+        var clickCanvas = ToCanvasPoint(canvas, clickBoard);
+        clickCanvas.X.Should().BeInRange(0, canvas.Bounds.Width, "点击位置应是画布内、当前板面外的一处留白");
+        clickCanvas.Y.Should().BeInRange(0, canvas.Bounds.Height);
+        var click = ToWindowPoint(canvas, window, clickBoard);
+
+        window.MouseDown(click, MouseButton.Left);
+        window.MouseUp(click, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        vm.DoorItems.Should().ContainSingle("板面外的画布留白同样应能放置门");
+        vm.PreviewSnapshot!.BoardWidth.Should().BeGreaterThan(before.BoardWidth, "门超出当前板面时预览板面应自动扩展");
+    }
+
+    [AvaloniaFact]
     public async Task 门名称_回车立即规范化并回退默认名()
     {
         var h = await CreateLoadedAsync(GridLayout(rows: 4, columns: 4, doors: [Door("o1")]));

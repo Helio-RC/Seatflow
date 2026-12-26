@@ -2190,7 +2190,7 @@ Current seating will be overwritten.</value>
     <value>Door {0}</value>
   </data>
   <data name="Venue_DoorPickHint" xml:space="preserve">
-    <value>Click empty space to place a door; click an existing door to remove it</value>
+    <value>Click anywhere to place a door (the canvas expands as needed); click an existing door to remove it</value>
   </data>
   <data name="Venue_DoorSection" xml:space="preserve">
     <value>Door</value>

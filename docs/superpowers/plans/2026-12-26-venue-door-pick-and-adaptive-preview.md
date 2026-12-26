@@ -4,7 +4,7 @@
 
 **Goal:** 把会场页 Grid/Polar 的「门位置」从 X/Y 坐标输入改为与禁用座位同构的预览点击模式（放置/删除/列表命名），并让预览区在宽屏并排、窄屏置底并在进入选择模式时滚到预览。
 
-**Architecture:** 门位置在 Grid/Polar 中存储为 `Obstacle` 的元数据坐标（左上角），预览显示时 Grid 还要乘视觉几何系数、再经 `SeatLayoutSnapshotNormalizer` 平移。因此点击放置需要引入「板面坐标 ↔ 存储坐标」映射（`PreviewPlacementMap`），由预览构建链路产出、VM 在每次重算后保存。门名通过新增可选字段 `Obstacle.Label` 持久化，门项同时保留 `Obstacle.Id`。视图侧把预览卡片抽成可复用控件，由宿主宽度决定单列/两列；同一 VM 状态驱动两处预览实例（只显示一处）。禁用座位既有 Interaction 保持不变，只增加模式互斥、窄屏滚动与提示文案调整。
+**Architecture:** 门位置在 Grid/Polar 中存储为 `Obstacle` 的元数据坐标（左上角），预览显示时 Grid 还要乘视觉几何系数、再经 `SeatLayoutSnapshotNormalizer` 平移。因此点击放置需要引入「板面坐标 ↔ 存储坐标」映射（`PreviewPlacementMap`），由预览构建链路产出、VM 在每次重算后保存。门可落在当前板面之外：板面尺寸始终按座位/讲台/门的包围盒归一化，新增超出原范围的门会自动撑大板面。门名通过新增可选字段 `Obstacle.Label` 持久化，门项同时保留 `Obstacle.Id`。视图侧把预览卡片抽成可复用控件，由宿主宽度决定单列/两列；同一 VM 状态驱动两处预览实例（只显示一处）。禁用座位既有 Interaction 保持不变，只增加模式互斥、窄屏滚动与提示文案调整。
 
 **Tech Stack:** .NET 10、Avalonia 12.2.1、CommunityToolkit.Mvvm 8.4、xUnit v3（Core.Tests 4.0.4；Presentation.Tests 锁 3.2.2）、Avalonia.Headless.XUnit（`Avalonia.Skia` 4.159.0）。
 
@@ -15,6 +15,7 @@
 > - `VenuePreviewCard` 头部改为两行（第一行标题 + 操作/座位数，第二行模式提示），避免宽屏右列里长提示与按钮重叠；不再保留 `BringHeaderIntoView()`，滚动由主视图按 `EditorScroll` 的视口/内容矩形计算。
 > - 新门的默认名序号由单调计数器维护（加载时取「门数」与「已有门名末尾数字最大值」的较大者初始化）；
 >   删除后不重排已有名，也不复用已删序号。
+> - 实施后按用户反馈修订门放置边界：门不再夹回当前内容边界。点击预览画布任意位置（含当前板面外的留白）都以点击点为门中心；门超出原内容范围时，预览板面按包含门的新包围盒自动扩展（四周仍保留 24px 留白），删除外扩门后板面自动收回。
 
 ---
 
@@ -26,7 +27,7 @@
 - **窄屏布局**：单列一个整页滚动条，预览保持在配置卡片之后、页面下方。
 - **窄屏跳转**：仅在窄屏布局**进入**禁用座位/门放置模式时，把预览卡片（标题、提示与画布）滚入视口（顶部对齐，完整可见时不跳）；宽屏不滚；退出模式、点「完成」不滚回。
 - **门模式**：门配置卡片的按钮改为「选择门的位置」，进入后变成「完成」；可连续点击放多个门；与禁用座位拾取互斥；预览标题栏在门模式下也有「完成」。禁用座位按钮与「保存禁用选择」保持现状。
-- **放置/删除**：门模式下点击空白 = 以点击点为门中心放一个 36×24 门（不吸附、不限制与座位/讲台重叠）；点击已有门框 = 删除，无确认；非门模式点击门不响应。门必须完整落在板面内（靠边时夹回）；**本期不做拖动移动**。
+- **放置/删除**：门模式下点击空白 = 以点击点为门中心放一个 36×24 门（不吸附、不限制与座位/讲台重叠）；点击已有门框 = 删除，无确认；非门模式点击门不响应。点击可落在当前板面外的画布留白，门超出原内容范围时预览板面自动扩展；**本期不做拖动移动**。
 - **生效时机**：门放置/删除/改名立即写入编辑器状态并标脏，只有点页面「保存」才落盘；退出模式不回滚。禁用座位继续使用现有草稿 + 「保存禁用选择」流程。
 - **模式切换**：进入门模式时自动提交禁用座位草稿并结束后者；进入禁用座位模式时直接退出门模式（门已即时生效）。
 - **模式收尾**：保存会场、切换布局类型、切换/新建会场、离开页面时都退出两种模式；禁用座位草稿沿用现有提交/重置逻辑，未保存修改仍走现有三键确认。
@@ -73,7 +74,7 @@
 ### Phase 2: ViewModel 行为
 - [x] Task 4: 门项 ID / 默认名 / 名称持久化与改名规范化
 - [x] Task 5: 门放置模式、模式互斥与收尾、预览映射接入
-- [x] Task 6: 点击放置/删除门（映射命中与夹边）
+- [x] Task 6: 点击放置/删除门（映射命中与板面自动扩展）
 - [x] Task 7: i18n 新增/修改文案
 
 ### Checkpoint: ViewModel 行为（Tasks 4–7）
@@ -197,9 +198,9 @@
       public Point ToStored(Point board);   // 逆变换，Scale 必须 > 0
   }
   ```
-  - `SeatLayoutSnapshotNormalizer.Normalize(..., out double offsetX, out double offsetY)` 重载：返回现有归一化快照，并给出内容平移量；padding 24 保持为公开常量（供内容边界计算）。
+  - `SeatLayoutSnapshotNormalizer.Normalize(..., out double offsetX, out double offsetY)` 重载：返回现有归一化快照，并给出内容平移量；padding 24 保持为公开常量（门超出原内容后，板面据此保留同样的内容留白）。
   - `VenueGridPreviewBuilder.Build(..., out PreviewPlacementMap placementMap)` 重载：`ScaleX/Y = geometry.FactorX/FactorY`，`OffsetX/Y` 来自归一化。旧 `Build` 重载委托新重载并丢弃映射，OOBE 与既有测试不受影响。
-- 约定：归一化后内容边界恒为板面坐标 `[24, BoardWidth-24] × [24, BoardHeight-24]`（`ContentPadding`）。VM 点击放置时用该边界把门完整夹在内容内。
+- 约定：归一化后所有内容（座位/讲台/门）的包围盒距板面边缘恒为 `ContentPadding`（24）。门可超出原内容范围，板面尺寸随之自动扩展；VM 点击放置时不把门夹回内容内。
 
 **Steps:**
 - [x] **Step 1:** 抽取 `SeatLayoutSnapshotNormalizer` 的偏移结果，新增重载（保留原签名，不要破坏 OOBE/测试调用）。
@@ -327,9 +328,9 @@
 
 ---
 
-## Task 6: 点击放置/删除门（映射命中与夹边）
+## Task 6: 点击放置/删除门（映射命中与板面自动扩展）
 
-**Description:** 在 VM 实现 `OnPreviewBoardClicked(Point boardPoint)`：用 `PreviewPlacementMap` 把板面点击换算到门存储坐标；命中已有门就删除，否则以点击点为中心新增。门集合增删后同步重建预览与映射，保证下一次点击不读到旧映射；改名仍保持现有去抖。
+**Description:** 在 VM 实现 `OnPreviewBoardClicked(Point boardPoint)`：用 `PreviewPlacementMap` 把板面点击换算到门存储坐标；命中已有门就删除，否则以点击点为中心新增。门可超出当前板面，预览构建时由归一化按包含门的包围盒自动扩展板面。门集合增删后同步重建预览与映射，保证下一次点击不读到旧映射；改名仍保持现有去抖。
 
 **Files:**
 - Modify: `src/SeatFlow.Presentation.Avalonia/ViewModels/VenueConfigurationViewModel.cs`
@@ -341,15 +342,15 @@
 - 行为：
   - 守卫：仅 `IsPlacingDoors && SelectedLayoutType is Grid or Polar && _previewPlacementMap is not null` 时处理；否则 no-op。
   - 命中门：将每个 `DoorItem` 左上角用 `map.ToBoard` 换算到板面，加上固定 36×24 矩形，从后往前（顶层优先）检测；命中则移除并立即重建预览/映射。
-  - 新增门：把点击板面坐标夹到内容边界内（`ContentPadding=24`，按门的半宽 18 / 半高 12 内缩；内容比门窄时放中点）；`storedCenter = map.ToStored(clamped)`；`DoorItem.X = storedCenter.X - 18/ScaleX`、`Y = storedCenter.Y - 12/ScaleY`（Grid 的门宽高不被 Factor 放大，所以除以 Scale）。使用 `DoorItem` 的默认名与稳定 Id。
+  - 新增门：不夹取，直接用点击点作为门中心；`storedCenter = map.ToStored(boardPoint)`；`DoorItem.X = storedCenter.X - 18/ScaleX`、`Y = storedCenter.Y - 12/ScaleY`（Grid 的门宽高不被 Factor 放大，所以除以 Scale）。门超出原内容时，`SeatLayoutSnapshotNormalizer` 会按包含门的包围盒重算板面尺寸并保留 `ContentPadding` 留白。使用 `DoorItem` 的默认名与稳定 Id。
   - 门集合增/删（点击或列表垃圾桶）后**同步**重建预览与映射（跳过 120ms 去抖）；改名仍走去抖。`_suppressEditorTracking` 期间不误触发；保留 `_doorRevision` 与脏快照。
 
 **Steps:**
-- [x] **Step 1:** 实现 `OnPreviewBoardClicked`（读取映射、命中删除、夹边新增）；注意映射为 null、Scale<=0、内容边界退化时的安全退回。
+- [x] **Step 1:** 实现 `OnPreviewBoardClicked`（读取映射、命中删除、按点击点新增）；注意映射为 null、Scale<=0 时的安全退回。
 - [x] **Step 2:** 调整门集合变更处理，使增/删同步重算预览与映射，不改变既有参数编辑/改名的去抖路径。
 - [x] **Step 3:** 测试（`VenueDoorPlacementTests`）：
   - Grid 会场：在预览内容内某板面点点击 → 新增一扇门、映射落点正确（用内部映射把 `DoorItem` 反算回板面验证）、门集合修订/脏状态更新；再点击同一门 → 删除。
-  - 在门中心附近 36×24 内点击可删除；点击门外空白新增；靠近内容边缘点击后门完整位于内容边界内。
+  - 在门中心附近 36×24 内点击可删除；点击门外空白新增；点击当前板面外的画布留白也按点击点新增且板面自动扩展；删除外扩门后板面收回。
   - Polar 会场同样能放置/删除（Scale=1 + 偏移）。
   - 非门模式/Freeform 时 `OnPreviewBoardClicked` no-op；门模式中走列表垃圾桶删除后立刻再点击仍命中正确映射。
   - 改名不触发同步重算（或至少映射不因改名而变化），预览门标签按 Task 4 更新。
@@ -381,7 +382,7 @@
 - Modify: `src/SeatFlow.Presentation.Avalonia/Lang/Resources.Designer.cs`（仅由脚本生成）
 
 **Interfaces:**
-- Adds: `Common_Done`（完成 / Done）、`Venue_DoorPickHint`（点击空白处放置门，再次点击已有门删除 / Click empty space to place a door; click an existing door to remove it）
+- Adds: `Common_Done`（完成 / Done）、`Venue_DoorPickHint`（点击任意位置放置门（超出时画布自动扩展），再次点击已有门删除 / Click anywhere to place a door (the canvas expands as needed); click an existing door to remove it）
 - Modifies:
   - `Venue_AddDoor` → 选择门的位置 / Choose door location
   - `Venue_AddDoorTooltip` → 点击后在预览中放置门 / Click to place doors in the preview
@@ -394,7 +395,7 @@
   python3 scripts/i18n.py modify Venue_AddDoorTooltip --zh "点击后在预览中放置门" --en "Click to place doors in the preview"
   python3 scripts/i18n.py modify Venue_DisabledSeatsPickHint --zh "在预览中点选座位" --en "Pick seats in the preview"
   python3 scripts/i18n.py add Common_Done --zh "完成" --en "Done"
-  python3 scripts/i18n.py add Venue_DoorPickHint --zh "点击空白处放置门，再次点击已有门删除" --en "Click empty space to place a door; click an existing door to remove it"
+  python3 scripts/i18n.py add Venue_DoorPickHint --zh "点击任意位置放置门（超出时画布自动扩展），再次点击已有门删除" --en "Click anywhere to place a door (the canvas expands as needed); click an existing door to remove it"
   ```
 - [x] **Step 2:** 运行 `python3 scripts/i18n.py check`，确认三文件同步且 Designer 属性存在。
 - [x] **Step 3:** 不要在本任务删除 `Venue_DoorXTooltip` / `Venue_DoorYTooltip`（Task 9 移除引用、Task 10 删除）。
@@ -733,7 +734,7 @@
 | 风险 | 影响 | 缓解 |
 |---|---|---|
 | Grid 的视觉放大系数与归一化偏移反算错误 | 点击放下的门与鼠标位置不一致或保存后偏移 | Task 3 的 Board↔Stored 单测 + Task 6 用内部映射回算测试；实现时先验证 `FactorX != 1` 的 Grid |
-| 门放在内容边界外导致包围盒扩大/画布重排 | 连续点击时门位置跳、映射过期 | 将门完整夹在当前内容边界（`ContentPadding` 内缩半门尺寸）；增删门后同步重建预览与映射；改名只走去抖 |
+| 门放在内容边界外导致包围盒扩大/画布重排 | 连续点击时门位置跳、映射过期 | 这是预期行为：归一化按包含门的包围盒自动扩展板面并保留 `ContentPadding` 留白；增删门后同步重建预览与映射；改名只走去抖；测试覆盖板面外点击与删除收回 |
 | 门列表删除门导致映射过期 | 下一次点击放错位置 | 门集合增删同步 `RecomputePreviewNow`（不走 120ms 去抖）；仅在改名时去抖 |
 | 两种拾取模式状态打架 | 点击座位触发禁用 vs 放门、按钮文案错乱 | VM 单一互斥入口；Canvas 内门模式优先；Task 5 状态机测试覆盖全部切换/收尾路径 |
 | 布局重构影响既有预览/禁用座位测试 | 视图测试或 UI 回归 | Task 8 先纯抽取不改行为；每个 UI 任务后跑 `VenueDisabledSeatTests`；宽/窄两处预览只有一个可见 |

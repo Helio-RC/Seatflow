@@ -8,7 +8,7 @@ using static SeatFlow.Presentation.Tests.VenueTestHarness;
 
 namespace SeatFlow.Presentation.Tests;
 
-/// <summary>门点击放置/删除的命中、夹边、同步重算与改名稳定性测试。</summary>
+/// <summary>门点击放置/删除的命中、板面外自动扩展、同步重算与改名稳定性测试。</summary>
 public class VenueDoorPlacementTests
 {
     private static void AssertDoorOverlayCenteredAt(
@@ -87,24 +87,58 @@ public class VenueDoorPlacementTests
     }
 
     [AvaloniaFact]
-    public async Task 门模式_靠边点击_门被夹到内容边界内且完整可见()
+    public async Task 门模式_点击板面外右侧_不夹回边界且自动扩展板面()
     {
         var h = await CreateLoadedAsync(GridLayout());
         h.Vm.ToggleDoorPlacingCommand.Execute(null);
-        var snapshotBefore = h.Vm.PreviewSnapshot!;
+        var before = h.Vm.PreviewSnapshot!;
+        var click = new Point(before.BoardWidth + 8, before.BoardHeight / 2);
 
-        h.Vm.OnPreviewBoardClicked(new Point(0, 0));
+        h.Vm.OnPreviewBoardClicked(click);
 
         var door = h.Vm.DoorItems.Should().ContainSingle().Subject;
         var snapshot = h.Vm.PreviewSnapshot!;
+        snapshot.BoardWidth.Should().BeGreaterThan(before.BoardWidth, "点击板面外的门应撑大预览板面，而不是被夹回边界内");
+        snapshot.BoardHeight.Should().BeApproximately(before.BoardHeight, 0.001, "仅在右侧扩展，高度不应变化");
+        AssertDoorOverlayCenteredAt(h.Vm, door.Label, click);
+
         var overlay = snapshot.Overlays!.Single(o => o.IsDoor && o.Label == door.Label);
         const double padding = SeatLayoutSnapshotNormalizer.ContentPadding;
-        overlay.X.Should().BeApproximately(padding, 0.001);
-        overlay.Y.Should().BeApproximately(padding, 0.001);
-        (overlay.X + 36).Should().BeLessThanOrEqualTo(snapshot.BoardWidth - padding + 0.001);
+        overlay.X.Should().BeGreaterThan(before.BoardWidth - padding, "门应落在原内容边界之外");
+        (overlay.X + 36).Should().BeLessThanOrEqualTo(snapshot.BoardWidth - padding + 0.001, "扩展后的板面仍保留内容留白");
         (overlay.Y + 24).Should().BeLessThanOrEqualTo(snapshot.BoardHeight - padding + 0.001);
-        snapshot.BoardWidth.Should().Be(snapshotBefore.BoardWidth, "门夹在内容边界内，不应撑大板面");
-        snapshot.BoardHeight.Should().Be(snapshotBefore.BoardHeight);
+
+        h.Vm.OnPreviewBoardClicked(click);
+
+        h.Vm.DoorItems.Should().BeEmpty("点击刚放下的外扩门仍可删除");
+        h.Vm.PreviewSnapshot!.BoardWidth.Should().BeApproximately(before.BoardWidth, 0.001, "删除外扩门后板面自动收回");
+        h.Vm.PreviewSnapshot!.BoardHeight.Should().BeApproximately(before.BoardHeight, 0.001);
+    }
+
+    [AvaloniaFact]
+    public async Task 门模式_点击左上板面外_板面向左上扩展且门完整可见()
+    {
+        var h = await CreateLoadedAsync(GridLayout(rows: 6, columns: 8));
+        h.Vm.ToggleDoorPlacingCommand.Execute(null);
+        var before = h.Vm.PreviewSnapshot!;
+
+        h.Vm.OnPreviewBoardClicked(new Point(-40, -30));
+
+        var door = h.Vm.DoorItems.Should().ContainSingle().Subject;
+        var snapshot = h.Vm.PreviewSnapshot!;
+        snapshot.BoardWidth.Should().BeGreaterThan(before.BoardWidth, "向左扩展");
+        snapshot.BoardHeight.Should().BeGreaterThan(before.BoardHeight, "向上扩展");
+
+        const double padding = SeatLayoutSnapshotNormalizer.ContentPadding;
+        var overlay = snapshot.Overlays!.Single(o => o.IsDoor && o.Label == door.Label);
+        overlay.X.Should().BeApproximately(padding, 0.001, "新门成为最左内容，板面为它留出内容边距");
+        overlay.Y.Should().BeApproximately(padding, 0.001);
+
+        h.Vm.OnPreviewBoardClicked(new Point(padding + 18, padding + 12));
+
+        h.Vm.DoorItems.Should().BeEmpty();
+        h.Vm.PreviewSnapshot!.BoardWidth.Should().BeApproximately(before.BoardWidth, 0.001);
+        h.Vm.PreviewSnapshot!.BoardHeight.Should().BeApproximately(before.BoardHeight, 0.001);
     }
 
     [AvaloniaFact]
@@ -123,6 +157,28 @@ public class VenueDoorPlacementTests
 
         h.Vm.OnPreviewBoardClicked(click);
         h.Vm.DoorItems.Should().BeEmpty();
+    }
+
+    [AvaloniaFact]
+    public async Task Polar会场_点击板面外_同样自动扩展板面()
+    {
+        var h = await CreateLoadedAsync(GridLayout());
+        h.Vm.SelectedLayoutType = LayoutType.Polar;
+        await WaitUntilAsync(() => h.Vm.PreviewSnapshot?.Seats.Any(s => s.Ring is not null) == true);
+        h.Vm.ToggleDoorPlacingCommand.Execute(null);
+        var before = h.Vm.PreviewSnapshot!;
+        var click = new Point(before.BoardWidth + 8, before.BoardHeight / 2);
+
+        h.Vm.OnPreviewBoardClicked(click);
+
+        var door = h.Vm.DoorItems.Should().ContainSingle().Subject;
+        h.Vm.PreviewSnapshot!.BoardWidth.Should().BeGreaterThan(before.BoardWidth);
+        AssertDoorOverlayCenteredAt(h.Vm, door.Label, click);
+
+        h.Vm.OnPreviewBoardClicked(click);
+
+        h.Vm.DoorItems.Should().BeEmpty();
+        h.Vm.PreviewSnapshot!.BoardWidth.Should().BeApproximately(before.BoardWidth, 0.001);
     }
 
     [AvaloniaFact]
