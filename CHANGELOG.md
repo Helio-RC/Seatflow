@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [2.5.2] — 2026-12-27
+
 ### Added
 - **会场页门位置改为点击放置**：Grid/Polar 的门配置列表去掉 X/Y 坐标输入，入口按钮改为「选择门的位置」→「完成」；门模式给座位区（含内部过道）覆盖模糊蒙版，门只能放在会场四周（当前板面外的画布留白也可，预览板面按包含门的包围盒自动扩展，删除外扩门后收回）；Polar 圆盘蒙版按座位/讲台内容范围裁剪，半圆等部分角度布局不再越出板面；点击四周留白以点击点为门中心放置 36×24 的门，点击已有门（含蒙版内旧门）或列表垃圾桶删除，列表中可内联自定义门名。门名持久化到 `Obstacle.Label`（旧文件无字段回退「门 N」，删除部分门后不重排已有默认名；清空全部门后新门从「门 1」重新开始，否则继续递增），门 Id 保存时写回；保存、切换布局、切换/新建会场、离开页面都会退出模式，门模式与禁用座位拾取互斥
 - **会场页宽屏并排预览**：编辑区实际宽度 ≥900px 时预览固定在配置右侧（右列约占 40%，限制 380–520px；配置列独立滚动，预览高度随视口自适应且最小 380px）；窄屏预览保持在下方。窄屏进入禁用座位/门放置模式时自动滚动到预览卡片（保证标题、提示与画布可见），宽屏、退出模式、保存/切换布局不滚动
@@ -19,6 +21,7 @@
 - **文档**：`docs/WebDeployment.md` 补充状态口径（首次部署成功、2026-12-27 完成切域、Bulk Redirect 待配置）、Pages 预检/部署/JSONL 解析、`.dat` 压缩、切域 DNS 只读 `100::` 记录清理、Bulk Redirect 精确参数、自定义域受区域级安全头/浏览器缓存设置覆盖的现状、PWA 人工验收清单与 30 天冷备（含紧急切回）；`.github/docs/RELEASE_FLOW.md` 同步工作流/凭据/脚本说明，并新增 `scripts-tests.yml`、Wrangler 锁文件与新的失败提示说明；`RELEASE.md` 的在线版一节去掉旧 OSS/KV 描述并改为 Pages 口径；`AGENTS.md` 更新 PWA 摘要、脚本列表与脚本测试 CI；`scripts/ToolsCollection.md` 同步 stage/verify 语义、补充新脚本与 Wrangler 锁说明并修复多余代码围栏；`rotate_worker_secrets.py` / `release.py` / `config.json.example` 的 `CF_WORKER_SCRIPT` 示例补上 `installer-proxy`；`docs/superpowers/specs/2026-11-08-api-base-migration-design.md` 末尾加 CORS 缺口已关闭的实施期注记；`docs/superpowers/specs/2026-12-09-web-pwa-design.md` 末尾加实施期注记。
 - 门模式入口/完成按钮与模式提示文案；禁用座位非模式提示由「点击后在下方预览中点选座位」改为中性表述「在预览中点选座位」，新增「门仅能放置在会场的四周；点击留白放门，点击已有门删除」提示
 - `Obstacle` 新增可选 `Label`（JSON `label`，`null` 不写出）；仅门使用，`VenueFile` 仍为 1.1、无迁移器。旧门首次保存会写入默认名，因此对应 `venueHash` 可能变化，快照完整性按现有逻辑提示
+- **依赖升级**：Avalonia 12.2.2、EPPlus 8.7.4、FluentAssertions 8.12.1、Markdig 1.8.0、OpenTelemetry 1.22.0。
 
 ### Fixed
 - **Cloudflare Pages 下 PWA 离线回退与 `/index.html` 重定向**：Pages 把 `/index.html` 308 重定向到 `/`，SW 原先把导航响应缓存到 `./index.html` 并在离线时回退该键；现导航缓存/回退改用根键 `'./'`，且只在 `response.redirected === false` 且导航路径为作用域根（根部署 `/`、子路径部署为 `/sub/`）时写入，避免把 308 响应或其它 HTML 路由存成启动页。`SHELL_ASSETS` 移除 `./index.html`；缓存名 `sf-shell-v1`/`sf-assets-v1`、版本清单探测与指纹资源 cache-first 逻辑不变。
