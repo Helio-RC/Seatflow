@@ -9,7 +9,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 ├── CHANGELOG.md               ← 版本变更记录
 ├── CONTRIBUTING.md            ← 开发环境、编码约定、添加功能流程
 ├── AGENTS.md                  ← AI 编码代理指南（唯一来源；含文件版本/迁移/JSON 约定）
-├── .github/docs/RELEASE_FLOW.md ← CI/发布流水线说明（release/publish/publish-web（Pages）、delta 链、缓存、Secrets）
+├── .github/docs/RELEASE_FLOW.md ← CI/发布流水线说明（release/publish/publish-web（Pages）/scripts-tests、delta 链、缓存、Secrets）
 ├── scripts/
 │   ├── i18n.py                ← i18n 资源管理脚本
 │   ├── ToolsCollection.md                ← 脚本完整文档（i18n / version / ui-inspect / ci）
@@ -104,7 +104,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 - **关联文档**: ARCHITECTURE.md（引用 ADR）
 
 ### .github/docs/RELEASE_FLOW.md
-- **覆盖**: GitHub Actions 发布流水线（release / publish / publish-web（Cloudflare Pages Direct Upload）/ worker-secret-sync）、Pages 预检/部署/冒烟、在线版切换与冷备、delta 链与缓存策略、所需 Secrets/Vars、scripts/ci 脚本
+- **覆盖**: GitHub Actions 发布流水线（release / publish / publish-web（Cloudflare Pages Direct Upload）/ scripts-tests / worker-secret-sync）、Pages 预检/部署/冒烟、在线版切换与冷备、delta 链与缓存策略、所需 Secrets/Vars、scripts/ci 脚本
 - **何时更新**: 工作流结构、触发条件、发布步骤、delta/缓存策略、secrets/vars 变更
 - **关联文档**: AGENTS.md（脚本工具）、scripts/ToolsCollection.md、docs/adr/ADR-010
 

@@ -220,3 +220,10 @@ public static class AppSettingsMigrators
 | Q8 | 站点/文档链接 | 本轮不动，`/Docs` 可达性待人工确认 |
 | Q9 | 在线版跨域 | 统一指向新 host，CORS 记为后端待办 |
 | Q10 | 文档/验收 | 同步 ADR-009、WebDeployment、CHANGELOG；迁移器三情形测试 + 在线冒烟 |
+
+## 实施期注记（2026-12-27）
+
+- §0 记录的 CORS 缺口已关闭：实测 `OPTIONS https://api.seatflow.work/api/app/online/launch`
+  （`Origin: https://online.seatflow.work`）返回 204，且 `Access-Control-Allow-Origin:
+  https://online.seatflow.work`；Q9 的后端待办已完成。
+- 在线版发布链路已迁至 Cloudflare Pages Direct Upload，见 [docs/WebDeployment.md](../../WebDeployment.md)。

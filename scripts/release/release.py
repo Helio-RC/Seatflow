@@ -1131,7 +1131,7 @@ class ReleaseManager:
         """将 OSS 密钥通过 Cloudflare API 下发到 Worker Secret（多个 Worker 共用同一把密钥）。
 
         目标 Worker 支持多个：cloudflare.workerScript 可为逗号分隔字符串或数组
-        （如 "oss-proxy,online_worktable"）；密钥优先取 cloudflare.workerOss*，
+        （如 "oss-proxy,online_worktable,installer-proxy"）；密钥优先取 cloudflare.workerOss*，
         未配置时回退到 oss.accessKeyId/Secret。
 
         当 force=True 时跳过所有前置条件检查（供 --rotate-worker-secrets 专用模式使用）。
