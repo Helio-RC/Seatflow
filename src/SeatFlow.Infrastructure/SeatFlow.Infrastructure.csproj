@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <PackageReference Include="CsvHelper" Version="34.1.0" />
-    <PackageReference Include="EPPlus" Version="8.7.3" />
+    <PackageReference Include="EPPlus" Version="8.7.4" />
     <!-- 覆盖 EPPlus 传递依赖的 System.Security.Cryptography.Xml 10.0.7 (存在 CVE 漏洞) -->
     <PackageReference Include="System.Security.Cryptography.Xml" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
