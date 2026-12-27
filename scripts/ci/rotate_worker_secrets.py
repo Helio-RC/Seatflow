@@ -5,10 +5,11 @@
 
 - 密钥名与 Worker 代码实际读取的绑定一致：OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET
 - 目标 Worker 支持逗号/空格分隔的多个脚本（共用同一把密钥）：
-    CF_WORKER_SCRIPT=oss-proxy,online_worktable
+    CF_WORKER_SCRIPT=oss-proxy,online_worktable,installer-proxy
+  （切域前旧 Worker 仍在服务；切域后 30 天冷备期内仍含 online_worktable，冷备结束后改为 oss-proxy,installer-proxy）
 
 用法:
-  CF_ACCOUNT_ID=... CF_API_TOKEN=... CF_WORKER_SCRIPT=oss-proxy,online_worktable \
+  CF_ACCOUNT_ID=... CF_API_TOKEN=... CF_WORKER_SCRIPT=oss-proxy,online_worktable,installer-proxy \
   OSS_KEY_ID=... OSS_KEY_SECRET=... \
   python3 scripts/ci/rotate_worker_secrets.py
 """
@@ -19,7 +20,7 @@ import sys
 import urllib.error
 import urllib.request
 
-# 与 oss-proxy / online_worktable 两个 Worker 读取的绑定名保持一致
+# 与 oss-proxy / installer-proxy（冷备期还含 online_worktable）读取的绑定名保持一致
 SECRET_ID_NAME = "OSS_ACCESS_KEY_ID"
 SECRET_KEY_NAME = "OSS_ACCESS_KEY_SECRET"
 

@@ -7,6 +7,7 @@
 import io
 import sys
 import urllib.error
+import urllib.parse
 from email.message import Message
 from pathlib import Path
 
@@ -85,11 +86,12 @@ class FakeOpener:
 
 
 def make_build_dir(tmp_path: Path) -> Path:
-    """生成只含一个带指纹 wasm 的最小暂存目录。"""
+    """生成一个带指纹 wasm 与一个带指纹 dat 的最小暂存目录。"""
     build_dir = tmp_path / "web-pages"
     framework = build_dir / "_framework"
     framework.mkdir(parents=True)
     (framework / "dotnet.native.0123456789.wasm").write_bytes(b"x" * 2048)
+    (framework / "icudt_CJK.abcdef0123.dat").write_bytes(b"x" * 2048)
     return build_dir
 
 
@@ -291,3 +293,129 @@ def test_main_challenge_after_real_failures_exits_nonzero(
     # 既有失败项（期望 text/html / 缺少 avalonia-splash）出现在摘要中
     assert "Content-Type" in captured.out
     assert "avalonia-splash" in captured.out
+
+
+def test_select_probe_dat_returns_none_when_absent(tmp_path):
+    build_dir = tmp_path / "web-pages"
+    framework = build_dir / "_framework"
+    framework.mkdir(parents=True)
+    (framework / "dotnet.native.0123456789.wasm").write_bytes(b"x" * 2048)
+
+    assert verify_web_pages.select_probe_dat(build_dir) is None
+
+
+def test_select_probe_dat_picks_fingerprinted_file(tmp_path):
+    build_dir = tmp_path / "web-pages"
+    framework = build_dir / "_framework"
+    framework.mkdir(parents=True)
+    (framework / "tiny.dat").write_bytes(b"x" * 50)
+    (framework / "icudt_CJK.abcdef0123.dat").write_bytes(b"x" * 2048)
+
+    assert verify_web_pages.select_probe_dat(build_dir) == (
+        "_framework/icudt_CJK.abcdef0123.dat"
+    )
+
+
+def test_fetch_read_body_error_becomes_response_error():
+    class BrokenReadResponse(FakeResponse):
+        def read(self, size=-1):
+            raise OSError("forced body read failure")
+
+    class BrokenOpener:
+        def open(self, request, timeout=None):
+            return BrokenReadResponse(200, make_headers({}), b"")
+
+    response = verify_web_pages.fetch(
+        BrokenOpener(), BASE_URL + "/", read_body=True
+    )
+
+    assert response.status is None
+    assert response.error is not None
+    assert "读取响应体失败" in response.error
+
+
+def test_check_root_stops_after_status_mismatch():
+    report = verify_web_pages.Report()
+    verify_web_pages.check_root(
+        report,
+        verify_web_pages.Response(
+            status=500, headers=make_headers({}), body=b""
+        ),
+    )
+
+    assert len(report.failures) == 1
+    assert "期望 HTTP 200" in report.failures[0]
+
+
+def test_check_root_requires_x_frame_and_nosniff_headers():
+    report = verify_web_pages.Report()
+    response = verify_web_pages.Response(
+        status=200,
+        headers=make_headers(
+            {
+                "Content-Type": "text/html; charset=utf-8",
+                "X-Robots-Tag": "noindex, nofollow",
+                "Cache-Control": "no-cache",
+            }
+        ),
+        body=b"<html>avalonia-splash</html>",
+    )
+
+    verify_web_pages.check_root(report, response)
+
+    assert any("X-Frame-Options" in item for item in report.failures)
+    assert any("X-Content-Type-Options" in item for item in report.failures)
+
+
+def valid_handler(url: str):
+    path = urllib.parse.urlsplit(url).path
+    root_headers = {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Robots-Tag": "noindex, nofollow",
+        "X-Frame-Options": "DENY",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-cache",
+    }
+    if path == "/":
+        return 200, root_headers, b"<html>avalonia-splash</html>"
+    if path == "/sw.js":
+        return 200, {"Content-Type": "text/javascript", "Cache-Control": "no-cache"}, b""
+    if path == "/_framework/dotnet.js":
+        return 200, {"Content-Type": "text/javascript", "Cache-Control": "no-cache"}, b""
+    if path == "/manifest.webmanifest":
+        return (
+            200,
+            {
+                "Content-Type": "application/manifest+json",
+                "Cache-Control": "no-cache",
+            },
+            b"{}",
+        )
+    if path in (
+        "/_framework/dotnet.native.0123456789.wasm",
+        "/_framework/icudt_CJK.abcdef0123.dat",
+    ):
+        return (
+            200,
+            {
+                "Content-Type": "application/wasm",
+                "Cache-Control": "public, max-age=31536000, immutable",
+                "Content-Encoding": "br",
+            },
+            b"",
+        )
+    if path in (verify_web_pages.MISSING_PATH, verify_web_pages.PRELOADED_COPY_PATH):
+        return 404, {}, b""
+    if path == verify_web_pages.ROBOTS_PATH:
+        return 200, {"Content-Type": "text/plain"}, b"Disallow: /\n"
+    raise AssertionError(f"unexpected request: {url}")
+
+
+def test_main_happy_path_includes_dat_compression(monkeypatch, tmp_path, capsys):
+    rc = run_main_with_handler(monkeypatch, tmp_path, valid_handler)
+    captured = capsys.readouterr()
+
+    assert rc == 0
+    assert "探测 dat: /_framework/icudt_CJK.abcdef0123.dat" in captured.out
+    assert "冒烟校验通过" in captured.out
+    assert "Content-Encoding: br" in captured.out

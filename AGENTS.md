@@ -49,7 +49,7 @@ dotnet run --project src/SeatFlow.Desktop      # 启动桌面应用
   CJK 由嵌入 Noto Sans SC 回退，语言在 `Program.Main` 于 Avalonia 启动前异步预加载。
   启动加载页以 `wwwroot/index.html` 的 `.avalonia-splash` 为契约（运行时按类名添加 `splash-close` 隐藏，类名与样式不可删改），进度经 `withModuleConfig({ onDownloadResourceProgress })` 上报。
   **WASM 运行时语言切换**需 `UseSystemResourceKeys=false` + `main.js` 的 `loadAllSatelliteResources: true`（详见 `docs/WebDeployment.md`）。
-  **PWA**：`wwwroot/manifest.webmanifest` + 根作用域 `wwwroot/sw.js`（入口 network-first、带 10 位指纹的 `_framework` 资源 cache-first、导航断网回退缓存的根键 `'./'`；`SHELL_ASSETS` 的启动页条目只保留 `'./'`（其余入口脚本/图标仍保留），`_headers`/`404.html`/`robots.txt` 不进入 SW 入口列表）。Cloudflare Pages 会把 `/index.html` 308 重定向到 `/`，SW 只在响应未重定向（`redirected === false`）时写入根键缓存，避免离线回退拿到 308 响应；顶层 `404.html` 关闭 Pages 的 SPA 回退（缺失路径/资源 404，回链 `/`）。**首次访问后能离线启动靠两步**：install 预缓存 shell（含 `_framework/dotnet.js`，版本清单内嵌于此、产物无 `blazor.boot.json`）+ `main.js` 的 `startOfflineWarmup()` 把本次实际加载过的资源 `postMessage` 回填给 SW（SW 只能拦截接管后的请求，首批运行时资源在注册前就已取回）。版本摘要变化只在**下一次导航开始时**清 `sf-assets-v1`（加载中途删会抹掉新一代条目）。`Program.cs` 通过 `StartBrowserAppAsync("out", new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false })` 显式钉死关闭 Avalonia 自带 `avalonia-sw.js`（12.2.1 默认即 false；勿用 `AppBuilder.With` 传选项，会替换浏览器初始化的选项实例）。新增/改动静态入口文件时同步更新 `sw.js` 的 `SHELL_ASSETS` 与 `ENTRY_SUFFIXES`。
+  **PWA**：`wwwroot/manifest.webmanifest` + 根作用域 `wwwroot/sw.js`（入口 network-first、带 10 位指纹的 `_framework` 资源 cache-first、导航断网回退缓存的根键 `'./'`；`SHELL_ASSETS` 的启动页条目只保留 `'./'`（其余入口脚本/图标仍保留），`_headers`/`404.html`/`robots.txt` 不进入 SW 入口列表）。Cloudflare Pages 会把 `/index.html` 308 重定向到 `/`，SW 只在响应未重定向（`redirected === false`）且导航路径为作用域根（根部署为 `/`、子路径部署为 `/sub/`）时写入根键缓存，避免离线回退拿到 308 响应或其它 HTML 路由；`_headers` 把 `_framework/*.dat` 声明为 `application/wasm` 以触发 Cloudflare 自动压缩（否则 `application/octet-stream` 不在压缩白名单）。顶层 `404.html` 关闭 Pages 的 SPA 回退（缺失路径/资源 404，回链 `/`）。**首次访问后能离线启动靠两步**：install 预缓存 shell（含 `_framework/dotnet.js`，版本清单内嵌于此、产物无 `blazor.boot.json`）+ `main.js` 的 `startOfflineWarmup()` 把本次实际加载过的资源 `postMessage` 回填给 SW（SW 只能拦截接管后的请求，首批运行时资源在注册前就已取回）。版本摘要变化只在**下一次导航开始时**清 `sf-assets-v1`（加载中途删会抹掉新一代条目）。`Program.cs` 通过 `StartBrowserAppAsync("out", new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false })` 显式钉死关闭 Avalonia 自带 `avalonia-sw.js`（12.2.1 默认即 false；勿用 `AppBuilder.With` 传选项，会替换浏览器初始化的选项实例）。新增/改动静态入口文件时同步更新 `sw.js` 的 `SHELL_ASSETS` 与 `ENTRY_SUFFIXES`。
 - **DI**：`AddSeatFlowApplication(snapshotBasePath)` 注册应用层服务；壳层再注册
   `INavigationService`/`IFileService`/`IDialogService`/`IDialogGate`/`IShellLayoutService`/`StartupRestoreState`/`MainWindow`/`MainShellViewModel`/`OobeViewModel`（并映射 `IOobeService`）/全部页面 VM。
   `App` 构造参数化（DI + 桌面启动参数），无静态握手。
@@ -159,7 +159,8 @@ python3 scripts/i18n.py export -o t.csv | import t.csv --dry-run|--force
 `scripts/build/publish.sh` 多平台发布，`scripts/build/clean.sh` 清理（PowerShell 变体已移除，Windows 上用 Git Bash / WSL），`scripts/release/release.py` 发布编排
 （读根目录 `RELEASE.md` 作为 Release body）；`scripts/ci/` 发布流水线辅助（`fetch_previous.sh` 预发布
 delta 基础、`sync_velopack_history.py` 稳定版从 OSS 同步打包历史、`stage_velopack_artifacts.sh` 暂存
-本次产物、`stage_web_pages.py`/`verify_web_pages.py` 在线版 Pages 暂存与冒烟），详见
+本次产物、`verify_pages_project.py`/`stage_web_pages.py`/`resolve_pages_deployment.py`/`verify_web_pages.py`
+在线版 Pages 预检/暂存/解析/冒烟），详见
 `.github/docs/RELEASE_FLOW.md`；`scripts/ui-inspect/` 无头 UI 查看/交互/性能采样工具链。
 **CI 不依赖 Actions 缓存**：禁止缓存 `~/.nuget/packages` 与发布产物目录，依赖与打包历史每次
 重新获取；key 不得含 `github.run_id`（key 已存在不覆盖，滚动 key 只会让条目净增）。
@@ -167,7 +168,9 @@ delta 基础、`sync_velopack_history.py` 稳定版从 OSS 同步打包历史、
 Actions storage）。理由与约束见 `.github/docs/RELEASE_FLOW.md` 第七节。CodeQL 走仓库内
 `.github/workflows/codeql.yml`（advanced setup，仅 C#、`build-mode: manual` + `trap-caching: false`、
 PR + 每周定时），**禁止改回 default setup**（每 push 每语言新建一条 overlay 缓存）。
-脚本测试：`cd scripts && python3 -m pytest tests/ -v`。
+脚本测试：`cd scripts && python3 -m pytest tests/ -v`；SW 导航缓存另有
+`node --test scripts/tests/test_sw_navigation_cache.mjs`（CI 由 `.github/workflows/scripts-tests.yml` 在
+`scripts/**`、`wwwroot/**` 或自身工作流变更时运行）。
 App 版本唯一来源是根目录 `version.json`（`commitId`/`buildDate` 由构建脚本生成，勿手改）。
 
 ## 数据、文件与迁移

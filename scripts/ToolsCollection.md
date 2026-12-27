@@ -348,7 +348,6 @@ python3 version.py sync --force
 ## 安全机制
 
 与 i18n 脚本一致：自动备份到 `.version-backups/`、`--dry-run` 预览、`--force` 跳过确认。
-```
 
 ---
 
@@ -421,16 +420,18 @@ python3 scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages 
 ```
 
 - 递归收集 `wwwroot` 下全部文件，跳过 `.br` / `.gz` / `.map`（大小写不敏感）；Pages 会自动压缩
-  （含 `application/wasm`），不上传预压缩副本
+  （含 `application/wasm`；`.dat` 由 `_headers` 声明为 `application/wasm` 以触发压缩），不上传预压缩副本
 - 必需文件：`index.html`、`sw.js`、`manifest.webmanifest`、`404.html`、`robots.txt`、`_headers`、
   `_framework/dotnet.js`
 - Pages 限制：最多 20,000 个文件、单文件 ≤ 25 MiB；`_framework/` 下的 `.wasm`/`.dat` 文件名必须带
   10 位小写字母数字内容指纹（immutable 缓存依赖文件名）
-- 输出目录安全：非空默认拒绝，仅 `--clean` 允许清理；拒绝与 `wwwroot` 相同/嵌套或包含 `wwwroot`、
-  文件系统根、文件系统顶层目录、HOME、当前工作目录等危险路径
+- 输出目录安全：非空默认拒绝，仅 `--clean` 允许清理；`--clean` 仅清理本脚本在同级写入
+  `.<name>.seatflow-stage` 归属标记的旧输出（不会误删任意同名目录），并拒绝与 `wwwroot`
+  相同/嵌套或包含 `wwwroot`、文件系统根、文件系统顶层目录、HOME、当前工作目录等危险路径
 - 全部校验通过后才写入：先写同级临时目录，复制成功后再移除旧输出并改名（**非原子交换**）；
   校验或复制失败时保留旧输出、清理临时目录。成功时打印文件数、总字节、最大文件与跳过的
-  `.br/.gz/.map` 数量
+  `.br/.gz/.map` 数量；IO 异常（OSError）以统一 `✗ 暂存失败` 报告而非 traceback
+- 升级前已存在的非空输出目录没有归属标记，首次需人工确认删除一次；之后 `--clean` 才会自动清理
 
 ## verify_web_pages.py — Pages 部署冒烟
 
@@ -443,11 +444,62 @@ python3 scripts/ci/verify_web_pages.py \
 
 - `--base-url` 必须是本次部署的 `*.pages.dev` 地址；拒绝固定别名 `seatflow-online.pages.dev` 与
   线上自定义域
-- 检查 `/`（200、`text/html`、`X-Robots-Tag: noindex`、`Cache-Control: no-cache`、响应含
-  `avalonia-splash`）、`/sw.js` 与 `/_framework/dotnet.js`（no-cache，后者不能是 HTML）、
-  manifest（`application/manifest+json`）、带指纹 wasm（`application/wasm`、immutable +
+- 检查 `/`（200、`text/html`、`X-Robots-Tag: noindex`、`X-Frame-Options: DENY`、
+  `X-Content-Type-Options: nosniff`、`Cache-Control: no-cache`、响应含 `avalonia-splash`）、
+  `/sw.js` 与 `/_framework/dotnet.js`（no-cache，后者不能是 HTML）、manifest
+  （`application/manifest+json`）、带指纹 wasm 与 `.dat`（`application/wasm`、immutable +
   `max-age=31536000`、必须返回 br/gzip/zstd 压缩）、缺失路径与 `.br` 副本 404、`robots.txt`
 - 403/429：仅当挑战发生前**尚无真实失败项**时，按 Cloudflare 对 runner 的挑战打印警告并以 0 退出；
   若挑战前已有失败项，仍按失败处理（非零退出）
 - 根路径等待：`--wait-seconds`（默认 90s）内对 404、5xx 与连接错误重试；3xx/其它 4xx 立即交给
   断言判失败，超时也判失败
+- 响应体读取异常按连接错误处理（根路径会重试）；HTTP 状态不符合预期时不再继续做头部断言，
+  避免连带噪音
+
+## verify_pages_project.py — Pages 项目预检
+
+供 `publish-web.yml` 在构建前调用（避免项目/凭据问题浪费一次完整 WASM 构建）：
+
+```bash
+python3 scripts/ci/verify_pages_project.py --project seatflow-online
+```
+
+- 读取环境变量 `CF_ACCOUNT_ID`、`CF_PAGES_API_TOKEN`，可选 `CF_API_BASE`；
+  缺任一必需 secret 直接失败
+- 调用 Cloudflare API 校验项目存在、为 **Direct Upload**（`source` 为空）、
+  production branch 为 `main`；错误响应（404/其他 HTTP/网络/JSON）统一为可读错误
+- `CF_API_BASE` 兼容裸域名与带 `/client/v4` 的完整基址；成功时把归一化后的基址写入
+  `GITHUB_OUTPUT` 的 `api_base`（供 Wrangler 的 `CLOUDFLARE_API_BASE_URL`）
+- 不打印任何 secret 值；可单独手工运行（未设置 `GITHUB_OUTPUT` 时跳过输出写入）
+
+## resolve_pages_deployment.py — 解析 Wrangler JSONL
+
+`publish-web.yml` 在部署后、冒烟前调用：
+
+```bash
+python3 scripts/ci/resolve_pages_deployment.py \
+  --jsonl "$WRANGLER_OUTPUT_FILE_PATH" --project seatflow-online --commit-sha "$COMMIT_SHA"
+```
+
+- 读取本次 Wrangler 输出 JSONL，取最后一条 `pages-deploy-detailed` 记录（忽略非法行与其它类型记录）
+- 校验 `environment=production`、`production_branch=main`、`pages_project=seatflow-online`；
+  带 `commit_hash` 时须与 `--commit-sha` 一致，缺失时告警继续
+- `url` 必须是 `https://<id>.seatflow-online.pages.dev` 形态（拒绝固定别名、预览/自定义域、带路径或查询的 URL）
+- 成功时把 `url` / `deployment_id` 写入 `GITHUB_OUTPUT`；未设置 `GITHUB_OUTPUT` 或读写失败均非零退出
+
+## pages-deploy — Wrangler 依赖锁定
+
+- `scripts/ci/pages-deploy/package.json` + `package-lock.json` 锁定 Wrangler **4.177.0** 与其传递依赖的
+  tarball 完整性；`publish-web.yml` 用 `npm ci --prefix scripts/ci/pages-deploy --no-audit --no-fund`
+  安装，不再用 `npx` 在部署时临时下载
+- 要求 Node ≥ 22.19（工作流使用 Node 24）；`node_modules/` 已被 `.gitignore` 排除
+
+## scripts/tests 与 CI
+
+- 本地运行：`cd scripts && python3 -m pytest tests/ -v`
+- `sw.js` 导航缓存测试：`node --test scripts/tests/test_sw_navigation_cache.mjs`（Node 内置 test runner，
+  用 vm 加载真实 `sw.js` 验证根路径 / 重定向 / 非根路径的缓存写入行为）
+- `.github/workflows/scripts-tests.yml` 在 `scripts/**`、`wwwroot/**` 或自身工作流文件变更时运行上述测试；
+  覆盖 `stage_web_pages.py`、`verify_web_pages.py`、`verify_pages_project.py`、
+  `resolve_pages_deployment.py`（以及既有脚本）的离线单元测试，另外覆盖 `_headers`/404 静态约束与
+  SW 导航缓存；不访问真实 Cloudflare

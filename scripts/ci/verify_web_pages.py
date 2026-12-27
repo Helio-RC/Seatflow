@@ -6,17 +6,22 @@ Bulk Redirect 到自定义域），因此不能打固定的 `seatflow-online.pag
 只校验本次部署 URL，且不跟随重定向、不做任何网络写操作、不含任何 Cloudflare 令牌。
 
 校验点:
-  - /                    200、text/html、X-Robots-Tag: noindex、Cache-Control: no-cache
+  - /                    200、text/html、X-Robots-Tag: noindex、
+                         X-Frame-Options: DENY、X-Content-Type-Options: nosniff、
+                         Cache-Control: no-cache
   - /sw.js               200、Cache-Control: no-cache
   - /_framework/dotnet.js 200、Cache-Control: no-cache、不能是 HTML
   - /manifest.webmanifest 200、application/manifest+json、Cache-Control: no-cache
   - 一个带指纹的 .wasm    200、application/wasm、immutable + max-age=31536000、
                          启用压缩时必须返回 Content-Encoding
+  - 一个带指纹的 .dat    若产物中存在：200、application/wasm（触发 Cloudflare 自动压缩）、
+                         immutable + max-age=31536000、启用压缩时必须返回 Content-Encoding
   - /robots.txt          200 且内容含 Disallow
   - 缺失路径与 .br 副本   必须 404（确认没有上传预压缩副本）
 
 任一响应返回 403/429 视为 Cloudflare 对 runner 的挑战：打印警告并以 0 退出，
-避免把防护拦截误报成部署失败。
+避免把防护拦截误报成部署失败。仅当挑战发生前还没有任何真实失败项时才跳过；
+挑战前已有失败项时仍按失败退出。
 
 用法:
   python3 scripts/ci/verify_web_pages.py \
@@ -24,6 +29,7 @@ Bulk Redirect 到自定义域），因此不能打固定的 `seatflow-online.pag
 """
 
 import argparse
+import http.client
 import re
 import sys
 import time
@@ -53,6 +59,7 @@ ALLOWED_ENCODINGS = {"br", "gzip", "zstd"}
 HTML_TYPES = {"text/html", "application/xhtml+xml"}
 
 FINGERPRINT_WASM_RE = re.compile(r"\.[a-z0-9]{10}\.wasm$")
+FINGERPRINT_DAT_RE = re.compile(r"\.[a-z0-9]{10}\.dat$")
 IMMUTABLE_MAX_AGE_RE = re.compile(r"(?:^|[,\s])max-age=31536000(?:$|[,\s])", re.IGNORECASE)
 USER_AGENT = "SeatFlow-CI-WebVerifier/1.0"
 
@@ -110,7 +117,7 @@ def fetch(
         if read_body:
             try:
                 body = error.read(MAX_BODY_BYTES)
-            except OSError:
+            except (OSError, http.client.HTTPException):
                 body = b""
         headers_obj = error.headers
         error.close()
@@ -120,8 +127,13 @@ def fetch(
         return Response(error=str(reason))
 
     with response:
-        # wasm 等大文件只取头部后立即关闭，绝不在内存里读取/解压
-        body = response.read(MAX_BODY_BYTES) if read_body else b""
+        try:
+            # wasm 等大文件只取头部后立即关闭，绝不在内存里读取/解压
+            body = response.read(MAX_BODY_BYTES) if read_body else b""
+        except (OSError, http.client.HTTPException) as error:
+            # open() 成功但读取响应体时连接中断/超时，同样按连接错误返回，
+            # 让根路径重试等上层逻辑有机会处理，而不是抛出 traceback。
+            return Response(error=f"读取响应体失败: {error}")
         return Response(status=response.status, headers=response.headers, body=body)
 
 
@@ -177,11 +189,17 @@ def join_url(base_url: str, path: str) -> str:
     return base_url + "/" + urllib.parse.quote(path.lstrip("/"), safe="/")
 
 
-def select_probe_wasm(build_dir: Path) -> str:
-    """从本地暂存产物里挑选用于 MIME/压缩校验的小 wasm。
+def _select_probe(
+    build_dir: Path,
+    suffix: str,
+    fingerprint_re: re.Pattern,
+    *,
+    required: bool,
+) -> Optional[str]:
+    """从本地暂存产物里挑选用于 MIME/压缩校验的小资源。
 
     依次优先：带 10 位指纹且大于 1024 字节中最小的 → 带指纹中最小的
-    → 大于 1024 字节中最小的 → 全部中最小的。
+    → 大于 1024 字节中最小的 → 全部中最小的。required=False 时缺失返回 None。
     """
     if not build_dir.is_dir():
         raise VerificationError(f"--build-dir 目录不存在: {build_dir}")
@@ -191,12 +209,14 @@ def select_probe_wasm(build_dir: Path) -> str:
     candidates = [
         path
         for path in framework.rglob("*")
-        if path.is_file() and path.suffix.lower() == ".wasm"
+        if path.is_file() and path.suffix.lower() == suffix
     ]
     if not candidates:
-        raise VerificationError(f"暂存产物中未找到 .wasm 文件: {framework}")
+        if required:
+            raise VerificationError(f"暂存产物中未找到 {suffix} 文件: {framework}")
+        return None
     fingerprinted = [
-        path for path in candidates if FINGERPRINT_WASM_RE.search(path.name)
+        path for path in candidates if fingerprint_re.search(path.name)
     ]
     above_min = [path for path in fingerprinted if path.stat().st_size > PROBE_MIN_BYTES]
     pool = (
@@ -207,6 +227,27 @@ def select_probe_wasm(build_dir: Path) -> str:
     )
     chosen = min(pool, key=lambda path: path.stat().st_size)
     return chosen.relative_to(build_dir).as_posix()
+
+
+def select_probe_wasm(build_dir: Path) -> str:
+    """挑选用于 MIME/压缩校验的小 wasm（必须存在）。"""
+    selected = _select_probe(
+        build_dir, ".wasm", FINGERPRINT_WASM_RE, required=True
+    )
+    if selected is None:
+        raise VerificationError("未能选择 wasm 探针文件")
+    return selected
+
+
+def select_probe_dat(build_dir: Path) -> Optional[str]:
+    """挑选一个 .dat 用于压缩校验；产物中没有 .dat 时返回 None。
+
+    .NET WASM 的 ICU 数据通常是 `icudt_*.dat`，在 _headers 中声明为
+    application/wasm 以触发 Cloudflare 的 Brotli 自动压缩（见 wwwroot/_headers）。
+    生产产物中的 .dat 由 stage_web_pages.py 的 10 位指纹守卫约束；手工指向任意
+    build-dir 时最终回退池也接受无指纹 .dat，与 wasm 探针一致。
+    """
+    return _select_probe(build_dir, ".dat", FINGERPRINT_DAT_RE, required=False)
 
 
 class Report:
@@ -237,8 +278,7 @@ def expect_status(report: Report, path: str, response: Response, expected: int) 
 
 
 def check_root(report: Report, response: Response) -> None:
-    expect_status(report, "/", response, 200)
-    if response.error is not None:
+    if not expect_status(report, "/", response, 200):
         return
 
     content_type = header_value(response.headers, "Content-Type")
@@ -257,6 +297,22 @@ def check_root(report: Report, response: Response) -> None:
             f"/ X-Robots-Tag 期望含 noindex，实际为 {robots_tag or '（缺失）'}"
         )
 
+    frame_options = header_value(response.headers, "X-Frame-Options")
+    if frame_options.strip().upper() == "DENY":
+        report.ok(f"/ X-Frame-Options 为 DENY（实际: {frame_options}）")
+    else:
+        report.fail(
+            f"/ X-Frame-Options 期望 DENY，实际为 {frame_options or '（缺失）'}"
+        )
+
+    nosniff = header_value(response.headers, "X-Content-Type-Options")
+    if nosniff.strip().lower() == "nosniff":
+        report.ok(f"/ X-Content-Type-Options 为 nosniff（实际: {nosniff}）")
+    else:
+        report.fail(
+            f"/ X-Content-Type-Options 期望 nosniff，实际为 {nosniff or '（缺失）'}"
+        )
+
     cache_control = header_value(response.headers, "Cache-Control")
     if "no-cache" in cache_control.lower():
         report.ok(f"/ Cache-Control 含 no-cache（实际: {cache_control}）")
@@ -273,8 +329,7 @@ def check_root(report: Report, response: Response) -> None:
 
 
 def check_sw(report: Report, response: Response) -> None:
-    expect_status(report, "/sw.js", response, 200)
-    if response.error is not None:
+    if not expect_status(report, "/sw.js", response, 200):
         return
     cache_control = header_value(response.headers, "Cache-Control")
     if "no-cache" in cache_control.lower():
@@ -286,8 +341,7 @@ def check_sw(report: Report, response: Response) -> None:
 
 
 def check_dotnet_js(report: Report, response: Response) -> None:
-    expect_status(report, "/_framework/dotnet.js", response, 200)
-    if response.error is not None:
+    if not expect_status(report, "/_framework/dotnet.js", response, 200):
         return
     cache_control = header_value(response.headers, "Cache-Control")
     if "no-cache" in cache_control.lower():
@@ -312,8 +366,7 @@ def check_dotnet_js(report: Report, response: Response) -> None:
 
 
 def check_manifest(report: Report, response: Response) -> None:
-    expect_status(report, "/manifest.webmanifest", response, 200)
-    if response.error is not None:
+    if not expect_status(report, "/manifest.webmanifest", response, 200):
         return
     content_type = header_value(response.headers, "Content-Type")
     if media_type(content_type) == "application/manifest+json":
@@ -338,9 +391,13 @@ def check_manifest(report: Report, response: Response) -> None:
         )
 
 
-def check_wasm(report: Report, path: str, response: Response) -> None:
-    expect_status(report, path, response, 200)
-    if response.error is not None:
+def check_immutable_asset(report: Report, path: str, response: Response) -> None:
+    """校验带指纹的 _framework 资源：MIME、immutable 缓存与自动压缩。
+
+    .wasm 与 ICU .dat 都在 _headers 中声明为 application/wasm；
+    .dat 的 MIME 声明是为了命中 Cloudflare 的 Brotli 自动压缩白名单。
+    """
+    if not expect_status(report, path, response, 200):
         return
     content_type = header_value(response.headers, "Content-Type")
     if media_type(content_type) == "application/wasm":
@@ -385,8 +442,7 @@ def check_missing(report: Report, path: str, response: Response) -> None:
 
 
 def check_robots(report: Report, response: Response) -> None:
-    expect_status(report, ROBOTS_PATH, response, 200)
-    if response.error is not None:
+    if not expect_status(report, ROBOTS_PATH, response, 200):
         return
     body_text = response.body.decode("utf-8", "replace")
     if "Disallow" in body_text:
@@ -432,11 +488,14 @@ def verify_deployment(
     opener: urllib.request.OpenerDirector,
     base_url: str,
     wasm_relative: str,
+    dat_relative: Optional[str],
     wait_seconds: int,
 ) -> None:
     """按顺序执行全部校验；失败记录进 report，挑战信号向上抛。"""
     print(f"验证本次 Pages 部署: {base_url}")
     print(f"探测 wasm: /{wasm_relative}")
+    if dat_relative:
+        print(f"探测 dat: /{dat_relative}")
 
     root_response = wait_for_root(opener, base_url, wait_seconds, report)
     if root_response is None:
@@ -471,7 +530,7 @@ def verify_deployment(
         ),
     )
     probe_path = "/" + wasm_relative
-    check_wasm(
+    check_immutable_asset(
         report,
         probe_path,
         request_checked(
@@ -481,6 +540,17 @@ def verify_deployment(
             read_body=False,
         ),
     )
+    if dat_relative:
+        check_immutable_asset(
+            report,
+            "/" + dat_relative,
+            request_checked(
+                opener,
+                join_url(base_url, dat_relative),
+                accept_encoding=WASM_PROBE_ACCEPT_ENCODING,
+                read_body=False,
+            ),
+        )
     check_missing(
         report,
         MISSING_PATH,
@@ -535,7 +605,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--build-dir",
         required=True,
-        help="本地暂存产物目录（用于挑选带指纹 wasm 做 MIME/压缩校验）",
+        help="本地暂存产物目录（用于挑选带指纹 wasm/dat 做 MIME/压缩校验）",
     )
     parser.add_argument(
         "--wait-seconds",
@@ -549,8 +619,11 @@ def main(argv=None) -> int:
     try:
         base_url = normalize_base_url(args.base_url)
         wasm_relative = select_probe_wasm(Path(args.build_dir))
+        dat_relative = select_probe_dat(Path(args.build_dir))
         opener = build_opener()
-        verify_deployment(report, opener, base_url, wasm_relative, args.wait_seconds)
+        verify_deployment(
+            report, opener, base_url, wasm_relative, dat_relative, args.wait_seconds
+        )
     except ChallengeDetected as challenge:
         warning = (
             f"⚠ 警告：检测到 Cloudflare 对 runner 的挑战（{challenge.url} → HTTP {challenge.status}）。"
@@ -570,7 +643,8 @@ def main(argv=None) -> int:
             print_summary(report)
             return 1
         print(
-            "  挑战前无真实失败项，按约定跳过本次冒烟校验并以成功退出。",
+            f"  挑战前已完成 {report.passed} 项检查且无真实失败项，"
+            "按约定跳过剩余冒烟校验并以成功退出。",
             file=sys.stderr,
         )
         print(

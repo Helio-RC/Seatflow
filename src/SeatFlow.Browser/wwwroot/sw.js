@@ -177,7 +177,10 @@ async function handleNavigate(event) {
             try {
                 // 导航到 /index.html 时 Pages 会 308 重定向到 /，redirected 为 true 的响应绝不能写入
                 // 根键 './'；否则根键会被重定向响应独占，离线回退拿到的就不是真正的启动页。
-                if (response.redirected === false) {
+                // 只允许作用域根路径的导航写入根键（根部署为 '/'，子路径部署为 '/sub/'），
+                // 避免将来新增其它 200 HTML 路由时覆盖离线启动页。
+                const scopePath = new URL(self.registration.scope).pathname;
+                if (response.redirected === false && new URL(request.url).pathname === scopePath) {
                     const cache = await caches.open(SHELL_CACHE);
                     // 固定以 './' 为键：导航地址可能带查询串，缓存键必须稳定
                     await cache.put('./', response.clone());

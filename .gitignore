@@ -412,4 +412,6 @@ scripts/ui-inspect/baselines/
 /web-out/
 /web-pages/
 /.web-pages.staging-*/
+*.seatflow-stage
+*.seatflow-stage.tmp-*
 /.wrangler/

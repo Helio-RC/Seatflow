@@ -10,13 +10,15 @@ WASM 在线版改由 Pages 直接托管：Pages 会自动压缩 wasm/js/css，�
   3. 安全处理 --out：非空默认拒绝，危险路径一律拒绝，仅 --clean 允许清理
   4. 全部校验通过后才落盘：先写入同级临时目录，复制成功后再替换输出目录
      （旧目录存在时先移除再改名，并非原子交换）；校验失败保留旧输出
-  5. 输出文件数、总字节数、最大文件等摘要
+  5. --clean 只清理带本脚本归属标记的旧输出；标记写在输出目录旁（不随上传）
+  6. 输出文件数、总字节数、最大文件等摘要
 
 用法:
   python3 scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages --clean
 """
 
 import argparse
+import os
 import re
 import shutil
 import sys
@@ -41,6 +43,7 @@ REQUIRED_FILES = (
 MAX_FILES = 20000
 MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MiB
 
+# 与 verify_web_pages.py 的 FINGERPRINT_*_RE、sw.js 的 FINGERPRINTED 及文档约定一致：
 # _framework 下带内容指纹的 .wasm/.dat 文件名契约：
 # immutable 缓存（Cache-Control: max-age=31536000, immutable）依赖文件名里的 10 位指纹
 FINGERPRINT_RE = re.compile(r"\.[a-z0-9]{10}\.(wasm|dat)$")
@@ -154,10 +157,22 @@ def _check_output_target(out: Path, clean: bool) -> None:
         return
     if not out.is_dir():
         raise StageError(f"输出路径已存在但不是目录: {out}")
-    if any(out.iterdir()) and not clean:
+    if not any(out.iterdir()):
+        return
+    if not clean:
         raise StageError(
             f"输出目录非空: {out}（确认清理旧产物请显式传入 --clean）"
         )
+    if not _stage_marker_path(out).is_file():
+        raise StageError(
+            f"输出目录非空但缺少本脚本的归属标记 {_stage_marker_path(out)}，"
+            f"拒绝用 --clean 清理: {out}（请人工确认后删除该目录，或改用新的输出路径）"
+        )
+
+
+def _stage_marker_path(out: Path) -> Path:
+    """暂存输出的归属标记：与输出目录同级，不会被上传到 Pages。"""
+    return out.parent / f".{out.name}.seatflow-stage"
 
 
 def _stage_files(out: Path, files: dict, clean: bool, skipped: int) -> None:
@@ -165,18 +180,27 @@ def _stage_files(out: Path, files: dict, clean: bool, skipped: int) -> None:
     _check_output_target(out, clean)
     out.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{out.name}.staging-", dir=out.parent))
+    marker = _stage_marker_path(out)
+    marker_tmp = out.parent / f".{out.name}.seatflow-stage.tmp-{os.getpid()}"
     try:
         for relative in sorted(files):
             target = staging / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(files[relative], target)
+        # 替换前先写临时归属标记，避免旧输出已删、新输出已就位后才发现标记写入失败
+        marker_tmp.write_text(
+            "由 scripts/ci/stage_web_pages.py 创建；--clean 仅清理带此标记的输出目录。\n",
+            encoding="utf-8",
+        )
         # 校验与复制都已成功后才移除旧输出；先 rmtree 再 rename，并非原子交换
         if out.exists():
             # 到这里校验已全部通过；--clean 才允许删除旧的非空目录
             shutil.rmtree(out)
         staging.rename(out)
+        marker_tmp.replace(marker)
     except Exception as error:
         shutil.rmtree(staging, ignore_errors=True)
+        marker_tmp.unlink(missing_ok=True)
         raise StageError(f"写入暂存产物失败: {error}") from error
 
     total_bytes = sum(path.stat().st_size for path in files.values())
@@ -213,6 +237,9 @@ def main(argv=None) -> int:
         return 0
     except StageError as error:
         print(f"✗ {error}", file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"✗ 暂存失败（{type(error).__name__}）: {error}", file=sys.stderr)
         return 1
 
 

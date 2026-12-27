@@ -9,7 +9,8 @@
 |--------|------|------|
 | `release.yml` | push `version.json`（自动）/ workflow_dispatch（手动） | **仅构建**：预检 → 4 RID（win-x64 / linux-x64 / osx-x64 / osx-arm64）并行。稳定版：OSS 同步打包历史 → vpk 打包（delta），预发布：拉最新 full；暂存 artifacts（`retention-days: 3`） |
 | `publish.yml` | workflow_run（release.yml 成功且 push 触发，自动）/ workflow_dispatch（手动） | **仅发布**：下载 artifacts → 版本校验 → OSS 上传（仅自动）→ GitHub Release（自动 latest / 手动永远 pre-release） |
-| `publish-web.yml` | workflow_run（publish.yml 成功且为 push 自动链路，仅正式版）/ workflow_dispatch（仅 `main`） | **在线版发布（仅正式版）**：WASM 构建 → `stage_web_pages.py` 暂存校验（跳过 `.br/.gz/.map`）→ 预检 Pages 项目（必须 Direct Upload + production branch `main`）→ Wrangler Direct Upload 到 `seatflow-online` → 从 Wrangler JSONL 解析本次 production 部署 URL → `verify_web_pages.py` 冒烟 |
+| `publish-web.yml` | workflow_run（publish.yml 成功且为 push 自动链路，仅正式版）/ workflow_dispatch（仅 `main`） | **在线版发布（仅正式版）**：`verify_pages_project.py` 预检 Pages 项目（必须 Direct Upload + production branch `main`）→ WASM 构建 → `npm ci` 安装锁定的 Wrangler → `stage_web_pages.py` 暂存校验（跳过 `.br/.gz/.map`；`.dat` 由 `_headers` 声明为 `application/wasm` 触发自动压缩）→ Direct Upload 到 `seatflow-online` → `resolve_pages_deployment.py` 从 Wrangler JSONL 解析本次 production 部署 URL → `verify_web_pages.py` 冒烟 |
+| `scripts-tests.yml` | push/pull_request（`scripts/**`、`wwwroot/**` 或自身工作流变更） | 运行 `scripts/tests` 全部 pytest 用例（覆盖 Pages 暂存/冒烟/项目预检/JSONL 解析等脚本）、`sw.js` 导航缓存 Node 测试与 `_headers`/404 静态约束测试；无缓存 |
 | `unit-tests.yml` | push/pull_request（代码变更） | 构建 + 分层单元测试（无缓存，直接 restore） |
 | `actionlint.yml` | push/pull_request（`.github/workflows/**` 变更） | 校验工作流 YAML（钉版 actionlint 1.7.7 + SHA256） |
 | `codeql.yml` | pull_request（改动 `src/**`、`*.csproj`、`*.slnx`、`global.json`）/ 每周一 03:00 UTC / 手动 | CodeQL **advanced setup**：仅 C#，`build-mode: manual` 构建桌面壳后分析（取代 GitHub 托管 default setup，见第七节） |
@@ -32,8 +33,8 @@
    - 上传 OSS（安装包 → `releases/{version}/`，更新包 → `updates/`，索引 → `releases/releases.json`）
    - 创建 GitHub Release（**latest**，非 pre-release）
 
-> `RELEASE.md` 当前仍是已发布 **2.5.1** 的发布说明，其「在线版」一节仍写旧的 OSS 版本目录 +
-> KV `current` 链路；本次 Pages 迁移不改已发布说明，**下次发版时**随发布说明同步为 Pages 口径。
+> `RELEASE.md` 是 GitHub Release body 的唯一来源；其中「在线版」一节的旧 OSS/KV 描述已同步为
+> Cloudflare Pages 口径。下次发版前仍需更新版本号与本次功能说明。
 
 ## 二、手动发布（pre-release，不传 OSS）
 
@@ -57,42 +58,49 @@
 `main`，不新增 PR 预览部署。
 
 在线版发布流水线已迁到 Cloudflare Pages 项目 `seatflow-online`（Direct Upload，生产分支
-`main`），但**域名尚未切换**：切换完成前 `https://online.seatflow.work` 仍由旧
+`main`）。项目已创建，首次 production 部署已于 2026-12-27 通过 `workflow_dispatch` 成功；
+但**域名尚未切换**：切换完成前 `https://online.seatflow.work` 仍由旧
 `online_worktable` Worker 服务，Pages 部署只用本次随机 `*.pages.dev` URL 验证；切换后旧链路
 仅保留 30 天冷备。官网项目 `seatflow-web`（GitHub 集成的 apex 站点）不动。
 
-1. 构建 `src/SeatFlow.Browser`（必须 `wasm-tools`，否则原生库不链接、部署白屏）。构建仍可能
-   生成 `.br`/`.gz` 预压缩副本，但不上传：Cloudflare 会自动压缩（含 `application/wasm`）
-2. `scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages --clean` 暂存上传目录：
+1. 预检 Pages 项目（`scripts/ci/verify_pages_project.py`，在构建之前）：必须存在、为
+   **Direct Upload**（`source` 为空，非 GitHub 集成项目）、production branch 为 `main`，
+   否则中止。支持 `vars.CF_API_BASE`（裸域名或 `/client/v4` 完整基址，工作流会归一化），
+   归一化后的基址同时传给 Wrangler 的 `CLOUDFLARE_API_BASE_URL`。凭据：
+   `CF_PAGES_API_TOKEN` 是 GitHub Environment `PAGES` 的**环境级** secret（权限只需
+   `Cloudflare Pages: Edit`），`CF_ACCOUNT_ID` 仍是**仓库级** secret；`PAGES` 环境只允许
+   `main`。旧的 `CF_API_TOKEN` 仍用于 Workers/KV（含迁移冷备），不扩权给 Pages。
+2. 构建 `src/SeatFlow.Browser`（必须 `wasm-tools`，否则原生库不链接、部署白屏）。构建仍可能
+   生成 `.br`/`.gz` 预压缩副本，但不上传：Cloudflare 会自动压缩（含 `application/wasm`；
+   `.dat` 在 `_headers` 中声明为 `application/wasm` 以命中压缩白名单）
+3. Node 24 下执行 `npm ci --prefix scripts/ci/pages-deploy`（`package-lock.json` 固定 Wrangler
+   4.177.0 与依赖完整性），随后
+   `scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages --clean` 暂存上传目录：
    跳过 `.br`/`.gz`/`.map`，校验必需文件（`index.html`、`sw.js`、`manifest.webmanifest`、
    `404.html`、`robots.txt`、`_headers`、`_framework/dotnet.js`）、Pages 限制（20,000 文件 /
-   单文件 25 MiB）与 `_framework` 下 `.wasm`/`.dat` 的 10 位内容指纹
-3. 预检 Pages 项目：必须存在、为 **Direct Upload**（`source` 为空，非 GitHub 集成项目）、
-   production branch 为 `main`，否则中止。支持 `vars.CF_API_BASE`（裸域名或 `/client/v4`
-   完整基址，工作流会归一化）
-4. 凭据与部署：`CF_PAGES_API_TOKEN` 是 GitHub Environment `PAGES` 的**环境级** secret（权限
-   只需 `Cloudflare Pages: Edit`），`CF_ACCOUNT_ID` 仍是**仓库级** secret；`PAGES` 环境只允许
-   `main`。旧的 `CF_API_TOKEN` 仍用于 Workers/KV（含迁移冷备），不扩权给 Pages。Node 24 下用
-   Wrangler Direct Upload 部署，部署步骤设置
-   `WRANGLER_OUTPUT_FILE_PATH=/tmp/seatflow-pages-deploy.jsonl`：
+   单文件 25 MiB）与 `_framework` 下 `.wasm`/`.dat` 的 10 位内容指纹；`--clean` 仅清理本脚本
+   写入同级归属标记的旧输出
+4. 部署：设置 `WRANGLER_OUTPUT_FILE_PATH=/tmp/seatflow-pages-deploy.jsonl` 并执行：
 
    ```bash
-   npx --yes wrangler@4.177.0 pages deploy web-pages \
+   scripts/ci/pages-deploy/node_modules/.bin/wrangler pages deploy web-pages \
      --project-name seatflow-online --branch main \
      --commit-dirty=true --commit-hash "$COMMIT_SHA"
    ```
 
-   部署后的步骤从该 JSONL 的最后一条 `pages-deploy-detailed` 记录读取 `url`/`deployment_id`，
-   校验 `environment=production`、`production_branch=main`、`pages_project=seatflow-online`，
-   记录带 `commit_hash` 时还要与本次 CI commit 一致。**不再通过 Pages API 轮询或比较部署 ID**，
-   也不再把 `canonical_deployment` 当回滚基线（避免回滚后误认旧部署）
-5. 冒烟：用上一步解析出的本次 **production** 部署随机 URL
+5. 部署后的步骤由 `scripts/ci/resolve_pages_deployment.py` 从该 JSONL 的最后一条
+   `pages-deploy-detailed` 记录读取 `url`/`deployment_id`，校验 `environment=production`、
+   `production_branch=main`、`pages_project=seatflow-online`，记录带 `commit_hash` 时还要与
+   本次 CI commit 一致。**不再通过 Pages API 轮询或比较部署 ID**，也不再把
+   `canonical_deployment` 当回滚基线（避免回滚后误认旧部署）
+6. 冒烟：用上一步解析出的本次 **production** 部署随机 URL
    （`<id>.seatflow-online.pages.dev`），调用
    `scripts/ci/verify_web_pages.py --base-url "$DEPLOYMENT_URL" --build-dir web-pages`，检查
-   `/`、`/sw.js`、`/_framework/dotnet.js`、manifest、wasm 的 MIME 与压缩、缺失路径 404、
-   `.br` 404、robots，以及 no-cache / immutable / noindex 等响应头。脚本在 `--wait-seconds`
-   （默认 90s）内对根路径的 404 / 5xx / 连接错误重试；403/429 仅在**尚无真实失败项**时按
-   Cloudflare 对 runner 的挑战告警并跳过（退出 0），挑战前已有失败项时仍非零退出
+   `/`（含 X-Frame-Options 与 nosniff）、`/sw.js`、`/_framework/dotnet.js`、manifest、wasm 与
+   `.dat` 的 MIME 与压缩、缺失路径 404、`.br` 404、robots，以及 no-cache / immutable / noindex
+   等响应头。脚本在 `--wait-seconds`（默认 90s）内对根路径的 404 / 5xx / 连接错误重试；
+   403/429 仅在**尚无真实失败项**时按 Cloudflare 对 runner 的挑战告警并跳过（退出 0），
+   挑战前已有失败项时仍非零退出
 
 **不走自定义域也不打固定别名**：Cloudflare Bot 管理会对 GitHub Runner 访问自定义域返回
 403（2026-10-03 run `37106347120` 全程 403），所以冒烟只打本次部署 URL；固定别名
@@ -109,13 +117,13 @@ Cloudflare Pages 官方 Bulk Redirect 指南的例外）。`pages.dev` 不在后
 `installer-proxy` 与桌面分发均不动。域名切换前线上仍由旧链路服务。
 
 回滚：在 Cloudflare Dashboard / API 回滚 Pages 生产部署（保留最近 100 个、30 天内）；工作流
-不会自动回滚。失败提示分两类：部署步骤失败（线上通常仍是上一版，除非 Wrangler 已创建新部署）
-与部署成功后解析/冒烟失败（生产可能已是本次新版，需立即回滚）。旧 OSS/KV 发布路径已删除，
-不再提供 `--switch-only` 回滚命令。
+不会自动回滚。单一 Failure hint 按步骤 outcome 区分「部署步骤失败」「部署步骤成功但未确认
+production」「已确认 production 后解析/冒烟失败」与「部署前步骤失败」四类，并注明首次部署没有
+上一版本可回滚。旧 OSS/KV 发布路径已删除，不再提供 `--switch-only` 回滚命令。
 
 切换与冷备（人工）：
 
-- 先建 Pages 项目并部署验证，再暂停正式版发布。
+- Pages 项目已创建且首次 production 部署已完成；切域前复核随机部署 URL 与冒烟结果，再暂停正式版发布。
 - 移除旧 Worker 自定义域后，检查/清理 `online.seatflow.work` 的只读 AAAA `100::`
   （`origin_worker_id`）记录；残留会阻塞 Pages 添加同主机名自定义域，必要时走 Cloudflare
   Support。然后给 Pages 添加 `online.seatflow.work`，等待代理 CNAME 与证书 active。
@@ -171,9 +179,9 @@ full/delta 下载。
 | `OSS_ENDPOINT` / `OSS_BUCKET` | var | OSS 地址（桌面分发、Velopack 历史同步与冷备对象；Worker 回源桶为 `seatflow-download`） |
 | `CF_ACCOUNT_ID` | secret（仓库级） | Cloudflare 账户 ID；Workers/KV（旧 token 脚本）与 Pages 发布共用（传给 Wrangler 的 `CLOUDFLARE_ACCOUNT_ID`） |
 | `CF_API_TOKEN` | secret（仓库级） | Cloudflare API 访问（Workers/KV，含迁移冷备；Token 需含 `Workers Scripts: Edit` + `Workers KV Storage: Edit`，**不含 Pages 权限**） |
-| `CF_PAGES_API_TOKEN` | secret（Environment `PAGES`，环境级） | Cloudflare Pages Direct Upload 专用 Token，权限只需 `Cloudflare Pages: Edit`；仅 `publish-web.yml` 的 Pages 部署使用；`PAGES` 环境仅允许 `main` |
+| `CF_PAGES_API_TOKEN` | secret（Environment `PAGES`，环境级） | Cloudflare Pages Direct Upload 专用 Token，权限只需 `Cloudflare Pages: Edit`；供 `publish-web.yml` 的 Pages 预检与部署使用；`PAGES` 环境仅允许 `main` |
 | `CF_WORKER_SCRIPT` | var | 承载密钥的 Worker 脚本名，支持逗号分隔多个（当前 `oss-proxy,online_worktable,installer-proxy`；切换后 30 天冷备期保留 `online_worktable`，30 天后改为 `oss-proxy,installer-proxy`） |
-| `CF_API_BASE` | var（可选） | Cloudflare API 基址（默认 `https://api.cloudflare.com`；填裸域名或完整 `/client/v4` 基址均可，工作流/脚本会自动补全并归一化 `/client/v4`） |
+| `CF_API_BASE` | var（可选） | Cloudflare API 基址（默认 `https://api.cloudflare.com`；填裸域名或完整 `/client/v4` 基址均可，工作流/脚本会自动补全并归一化 `/client/v4`）。`publish-web.yml` 预检归一化后同时传给 Wrangler 的 `CLOUDFLARE_API_BASE_URL`，`rotate_worker_secrets.py` 同样支持 |
 | `VPK_KEY_ID` / `VPK_KEY_FILE` / `VPK_KEY_PASSWORD` | secret（可选） | 代码签名（`--keyId`/`--keyFile`/`--keyPassword`），**任一为空即跳过签名环节**；Windows 用 pfx 证书，macOS 用 p12 |
 
 `release.yml` 的 build job 使用**仓库级** `OSS_KEY_ID/OSS_KEY_SECRET`（secrets）与
@@ -295,15 +303,20 @@ CodeQL analysis 关闭 default setup**，否则二者冲突、工作流不生效
 | 脚本 | 职责 |
 |------|------|
 | `upload_oss.py` | 上传产物至 OSS（凭据全部来自环境变量，无硬编码 URL/密钥） |
-| `stage_web_pages.py` | 暂存 Pages Direct Upload 产物：跳过 `.br`/`.gz`/`.map`，校验必需文件、Pages 限制与 `_framework` 指纹；校验/复制失败保留旧输出（非原子替换） |
-| `verify_web_pages.py` | 对本次 Pages 部署 URL 做冒烟（入口、MIME、压缩、404、robots 与响应头；只读、无令牌）；`--wait-seconds` 内重试根路径 404/5xx/连接错误，403/429 仅在无既有失败时跳过 |
+| `verify_pages_project.py` | Pages 发布前校验项目存在、为 Direct Upload、production branch `main`；成功时输出归一化 `api_base` 供 Wrangler 使用 |
+| `stage_web_pages.py` | 暂存 Pages Direct Upload 产物：跳过 `.br`/`.gz`/`.map`，校验必需文件、Pages 限制与 `_framework` 指纹；`--clean` 仅清理本脚本写入同级归属标记的旧输出；校验/复制失败保留旧输出（非原子替换） |
+| `resolve_pages_deployment.py` | 解析 Wrangler JSONL 中最后一条 `pages-deploy-detailed` 记录，校验 production / main / 项目 / commit 与 URL 形态后输出部署 URL |
+| `verify_web_pages.py` | 对本次 Pages 部署 URL 做冒烟（入口、X-Frame-Options/nosniff、MIME、`.dat` 与 wasm 压缩、404、robots 与响应头；只读、无令牌）；`--wait-seconds` 内重试根路径 404/5xx/连接错误，403/429 仅在无既有失败时跳过 |
 | `rotate_worker_secrets.py` | Cloudflare secrets-bulk 同步（多 Worker；CF API 基址可通过 `CF_API_BASE` 覆盖） |
 | `fetch_previous.sh` | 封装 `vpk download http` 拉取上版本（仅预发布 delta 基础，容错） |
 | `sync_velopack_history.py` | 以 OSS 为真源同步 Velopack 打包历史（全部 delta + 最新 2 full，双向对账，缺口报告） |
 | `stage_velopack_artifacts.sh` | 暂存本次发布产物到 `publish/dist`；稳定版从历史目录清理安装包 |
 
 > 旧在线版脚本 `upload_web_oss.py` 已随 Pages 迁移删除（上传/完整性校验/KV 切换/旧版本清理）；
-> 在线版现由 `stage_web_pages.py` 与 `verify_web_pages.py` 配合 `publish-web.yml` 完成。
+> 在线版现由 `verify_pages_project.py`、`stage_web_pages.py`、`resolve_pages_deployment.py`、
+> `verify_web_pages.py` 配合 `publish-web.yml` 完成。`scripts/ci/pages-deploy/` 的 `package.json` /
+> `package-lock.json` 锁定 Wrangler 版本与完整性；`scripts/tests` 由
+> `.github/workflows/scripts-tests.yml` 在 `scripts/**`、`wwwroot/**` 或自身工作流变更时运行。
 
 除下列固定的发布契约常量外，所有 URL / 账号 / 渠道标识均通过 `vars` / `secrets` 注入，
 脚本与工作流内无硬编码密钥。**例外**：`publish-web.yml` 固定 Pages 项目 `seatflow-online`、
