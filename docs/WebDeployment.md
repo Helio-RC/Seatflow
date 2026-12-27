@@ -3,10 +3,11 @@
 SeatFlow 浏览器版基于 Avalonia WebAssembly（`net10.0-browser`），产物为纯静态站点
 （`wwwroot/`），可部署到任意静态托管（Nginx、CDN、GitHub Pages、Cloudflare Pages、OSS、S3……）。
 
-> **状态**：在线版迁移目标为 Cloudflare Pages 项目 `seatflow-online`（Direct Upload，生产分支 `main`），
-> 首次 production 部署已于 2026-12-27 通过 `workflow_dispatch` 成功；**域名尚未切换**：
-> `https://online.seatflow.work` 目前仍由旧 `online_worktable` Worker + OSS `online_worktable/` + KV `current`
-> 服务；切换完成后流量才改由 Pages 承载，旧链路仅保留 30 天冷备（见「切换与冷备」）。预发布/手动发布不进入发布流水线。
+> **状态**：在线版已迁移到 Cloudflare Pages 项目 `seatflow-online`（Direct Upload，生产分支 `main`）。
+> 首次 production 部署于 2026-12-27 通过 `workflow_dispatch` 成功，同日完成域名切换：
+> `https://online.seatflow.work` 已绑定 Pages 自定义域并由 Pages 承载；旧 `online_worktable` Worker +
+> OSS `online_worktable/` + KV `current` 保留 30 天冷备（见「切换与冷备」）。固定别名
+> `seatflow-online.pages.dev` 的 Bulk Redirect 尚未配置。预发布/手动发布不进入发布流水线。
 
 ## 构建与发布
 
@@ -31,7 +32,8 @@ cd scripts/build
 > 参考 `.github/workflows/unit-tests.yml`。
 
 在线版发布流水线已迁移到 `.github/workflows/publish-web.yml`：正式版桌面发布成功后，先预检 Pages 项目，
-再构建并部署到 Cloudflare Pages。域名切换前，新部署只通过本次随机 `*.pages.dev` URL 验证，不改动线上入口。
+再构建并部署到 Cloudflare Pages。部署验证仍只打本次随机 `*.pages.dev` URL；生产部署成功后
+`online.seatflow.work` 自动跟随最新 production 部署。
 构建仍可能产出 `.br` 预压缩副本，但上传前由 `scripts/ci/stage_web_pages.py` 跳过（见「在线版托管」）；
 `scripts/tests` 由 `.github/workflows/scripts-tests.yml` 在 `scripts/**`、`wwwroot/**` 或自身工作流变更时运行。
 
@@ -86,19 +88,19 @@ cd scripts/build
 
 ## 在线版托管（online.seatflow.work）
 
-目标架构（域名切换完成后）：
+当前架构（2026-12-27 切域后）：
 
 ```
 浏览器 → https://online.seatflow.work（Cloudflare Pages 项目 seatflow-online，Direct Upload）
            ├─ 生产分支 main；每次正式版发布产生一个 production 部署
            ├─ 静态文件由 Pages 边缘提供，Cloudflare 自动压缩（含 application/wasm 与按 wasm 声明的 .dat）
-           ├─ 自定义域 online.seatflow.work（切换时在 Dashboard 添加，自动创建代理 CNAME）
-           └─ 固定别名 seatflow-online.pages.dev 在切域验证后由人工 Bulk Redirect 301 到自定义域
+           ├─ 自定义域 online.seatflow.work（已绑定；DNS 为代理 CNAME → seatflow-online.pages.dev）
+           └─ 固定别名 seatflow-online.pages.dev（待配置 Bulk Redirect 301 到自定义域）
 ```
 
 - **架构边界**：只迁移在线 WASM 分发。官网项目 `seatflow-web`（GitHub 集成的 apex 站点）不动；
   桌面自动更新仍走 `download.seatflow.work` → `oss-proxy` → OSS，`oss-proxy` / `installer-proxy`
-  与桌面分发不改。切换完成后在线版不再经过 Worker、KV 或 OSS；切换前线上仍由旧链路服务。
+  与桌面分发不改。切域后在线版不再经过 Worker、KV 或 OSS；旧链路仅保留 30 天冷备。
 - **发布条件**：仅正式版（`version.json` 不含 `-`）。`release.yml → publish.yml` 成功后，
   `publish-web.yml` 自动接力；保留稳定版门禁与 `workflow_dispatch` 手动补发/重试，
   `workflow_dispatch` 由 gate 限制只允许 `main`，不新增 PR 预览部署。
@@ -140,7 +142,7 @@ cd scripts/build
   视为 Cloudflare 对 runner 的挑战、告警并跳过（退出 0），挑战前已有失败项时仍判失败。
   **不走自定义域**：
   Cloudflare Bot 管理曾让 GitHub Runner 的请求返回 403；也不用固定别名 `seatflow-online.pages.dev`，
-  它在切域验证后会由人工配置账户级 Bulk Redirect（精确参数见「切换与冷备」），且 `pages.dev`
+  它待配置账户级 Bulk Redirect（精确参数见「切换与冷备」），且 `pages.dev`
   不在后端 CORS 允许列表内，不能作为生产入口。
 - **缓存、索引与 404**：`_headers` 对全站设 noindex/nosniff/`X-Frame-Options: DENY`/no-cache，
   对 `/*.wasm` 显式声明 `application/wasm`、对 `.dat` 声明 `application/wasm`
@@ -150,6 +152,13 @@ cd scripts/build
   `404.html` 关闭 Pages 的 SPA 回退，缺失资源返回 404（避免 200 HTML 污染 SW 的版本探测），
   页内「返回首页」指向 `/`（嵌套缺失路径也回站点根）。
   Pages 会把 `/index.html` 308 重定向到 `/`。
+- **区域级覆盖（自定义域）**：`online.seatflow.work` 走 `seatflow.work` 区域，区域设置会叠加在 Pages 响应上。
+  2026-12-27 实测：区域级 Managed Transform `Add security headers` 会把自定义域的
+  `X-Frame-Options` 覆盖为 `SAMEORIGIN`、`Referrer-Policy` 为 `same-origin`；区域 Browser Cache TTL
+  （57600s）会把未带指纹的 JS（`sw.js`、`main.js`、`_framework/dotnet.js`）改写为
+  `Cache-Control: max-age=57600`。`*.pages.dev` 上仍为 `_headers` 的 `DENY` / `no-cache`；
+  `.dat` 的 `immutable` 与 Brotli 压缩在自定义域也生效。若需自定义域与 Pages 头完全一致，需调整
+  区域级托管变换/浏览器缓存（会影响全 zone）或增加按 host 规则，须单独评估。
 - **回滚**：在 Cloudflare Dashboard / API 回滚 Pages 生产部署（保留最近 100 个、30 天内）。
   工作流不会自动回滚；单一 Failure hint 按步骤 outcome 区分「部署步骤失败」「部署步骤成功但未确认
   production 部署」「已确认 production 部署后解析/冒烟失败」与「部署前步骤失败」四类，并注明
@@ -171,23 +180,34 @@ cd scripts/build
   | 冒烟请求返回 403/429 | Cloudflare Bot 管理对 runner 的挑战；必须用本次随机部署 URL、不要用自定义域；脚本仅在尚无真实失败项时告警并跳过，已有失败项仍非零 |
   | 部署失败（文件数/单文件超限） | `stage_web_pages.py` 前置校验拦截：Pages 上限 20,000 文件 / 25 MiB |
 
-## 切换与冷备（人工）
+## 切换与冷备（2026-12-27 已切域，Bulk Redirect 待配置）
 
-迁移只切换在线 WASM 分发；**当前 DNS 尚未切换**，`online.seatflow.work` 仍由旧 Worker 服务。
-域名与后端 CORS 均不变（origin 未变，后端已经允许；`pages.dev` 不在 CORS 允许列表内，
+迁移只切换在线 WASM 分发；**已切换完成**：`online.seatflow.work` 由 Pages 承载，旧 Worker/KV/OSS
+保留 30 天冷备。域名与后端 CORS 均不变（origin 未变，后端已经允许；`pages.dev` 不在 CORS 允许列表内，
 只用于部署验证/回滚，不作生产入口）。不要改 `api.seatflow.work`、`download.seatflow.work` 等 DNS。
+
+> 2026-12-27 执行结果：先为 Pages 项目预挂自定义域，再删除旧 Worker `online_worktable`
+> 的 `online.seatflow.work` 自定义域（保留 `dl.seatflow.work`；只读 AAAA `100::` 随绑定自动清除），随后创建
+> 代理 CNAME `online.seatflow.work` → `seatflow-online.pages.dev`；约 30 秒后根路径恢复 200，80 秒后 Pages
+> 自定义域验证为 active。Pages API 添加自定义域不会自动创建 CNAME。旧 Worker 脚本未删除，
+> `CF_WORKER_SCRIPT` 未改。HTTP 冒烟通过（根 200、Pages 内容、`.dat` 为 `application/wasm` + `br`、
+> 缺失路径 404、API CORS 预检 204）；PWA 真实浏览器人工清单尚未执行。
+> **待办**：固定别名 `seatflow-online.pages.dev` 仍直接返回 200，尚未配置 Bulk Redirect；当前部署令牌
+> 缺少账户级 `Bulk URL Redirects: Edit` 与 `Account Filter Lists: Edit` 权限。
 
 1. Cloudflare Pages 项目 `seatflow-online`（Direct Upload，生产分支 `main`）已创建，首次
    production 部署已于 2026-12-27 通过 `workflow_dispatch` 成功；后续每次部署同样确认项目预检、
    构建、随机 `*.pages.dev` URL 与 `verify_web_pages.py` 冒烟全部通过。
 2. 验证后暂停正式版发布，准备切换域名。
-3. **自定义域与 DNS**：在 Dashboard 移除旧 Worker `online_worktable` 的 `online.seatflow.work`
-   自定义域。随后检查 `online.seatflow.work` 的 DNS：若发现只读 AAAA `100::` 记录
-   （带 `origin_worker_id` 标记的 Worker 路由记录）残留，需清理——它是只读/孤儿记录，会阻塞
-   Pages 为同一主机名添加自定义域；无法在普通 DNS 编辑中删除时需走 Cloudflare Support。
-   确认无残留后，在 Pages 项目 `seatflow-online` 的 Custom domains 中添加
-   `online.seatflow.work`，等待 Dashboard 自动创建的代理 CNAME 与证书变为 active。
-4. **固定别名 Bulk Redirect（精确参数）**：切域验证通过后（见下方 PWA 人工验收清单），为固定别名
+3. **自定义域与 DNS**：在 Dashboard 或 API 移除旧 Worker `online_worktable` 的
+   `online.seatflow.work` 自定义域（不要动 `dl.seatflow.work`）。随后检查 `online.seatflow.work`
+   的 DNS：旧绑定创建的只读 AAAA `100::` 记录会随自定义域删除自动清除；若残留且可编辑则删除，
+   无法删除时走 Cloudflare Support。在 Pages 项目 `seatflow-online` 的 Custom domains 中添加
+   `online.seatflow.work`，等待证书/验证变为 active。**API 添加自定义域不会自动创建 CNAME**
+   （Dashboard 流程才会）：需创建代理 CNAME `online.seatflow.work` → `seatflow-online.pages.dev`。
+   2026-12-27 实际顺序是先给 Pages 预挂自定义域、再删除旧 Worker 自定义域、最后创建 CNAME；
+   切换约 30 秒后恢复 200，80 秒后 Pages 验证 active。**已完成**。
+4. **固定别名 Bulk Redirect（精确参数，2026-12-27 待配置）**：切域验证通过后（见下方 PWA 人工验收清单），为固定别名
    `seatflow-online.pages.dev` 创建账户级 Bulk Redirect：
    - Source：`seatflow-online.pages.dev`
    - Target：`https://online.seatflow.work`
@@ -196,12 +216,15 @@ cd scripts/build
    - **Include subdomains 必须关闭**：否则 `<short_id>.seatflow-online.pages.dev` 这类本次部署
      URL 也会被 301 到自定义域，后续 CI 冒烟（只打本次随机部署 URL）会失败。这是对 Cloudflare
      Pages 官方 Bulk Redirect 指南的例外（指南中的 Include subdomains 在此必须保持关闭）。
+   **尚未配置**：当前部署令牌缺少账户级 `Bulk URL Redirects: Edit` 与 `Account Filter Lists: Edit`
+   权限；`seatflow-online.pages.dev` 目前仍直接 200。需补配，或由 Dashboard 手工创建账户级
+   Bulk Redirect List + 规则。
 5. **冷备与公开入口检查**：
    - 切换后 30 天内保留旧 `online_worktable` Worker、KV namespace 与 OSS `online_worktable/`
      对象；期间 `worker-secret-sync` 的 `CF_WORKER_SCRIPT` 仍包含 `online_worktable`
      （当前为 `oss-proxy,online_worktable,installer-proxy`），但不再发布新版本。
-   - 切域前复核旧 Worker 的 `workers.dev` 与 previews 均已关闭（当前已通过只读 API 确认，
-     操作前再核对一次并记录）；移除自定义域后即无公开入口。
+   - 切域前已复核旧 Worker 的 `workers.dev` 与 previews 均已关闭（2026-12-27 只读 API 已确认，
+     操作前已记录）；移除自定义域后即无公开入口。
    - 冷备期紧急切回（仅限 30 天内、旧 Worker/KV/OSS 尚未删除时）：在 Dashboard 移除 Pages 的
      `online.seatflow.work` 自定义域 → 把该自定义域挂回旧 `online_worktable` Worker →
      等待证书/路由恢复（必要时重新签发）→ 确认旧 KV namespace 仍指向最后可用版本、OSS
@@ -212,6 +235,8 @@ cd scripts/build
      超过冷备期后旧链路不可用，只能依赖 Pages 内部回滚（保留最近 100 个、30 天内）。
 
 ### PWA 人工验收清单（切域后、旧 Worker 仍在冷备期内）
+
+> 2026-12-27 切域后仅完成了 HTTP 层冒烟，以下真实浏览器项目仍待人工逐项确认。
 
 - [ ] 干净浏览器（新 profile / 无痕窗口）在线打开 `https://online.seatflow.work` 一次，确认应用正常启动；DevTools → Application：Service Workers 为 activated、Manifest 可解析，图标 192 / 512 / maskable-512 / apple-touch-180 均 200。
 - [ ] 安装 PWA 并从独立窗口启动，确认 `display: standalone` 与 `start_url` / `scope` 生效。
@@ -278,7 +303,9 @@ Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后�
 更新是静默的（`skipWaiting` + 立即接管），不打断当前会话，用户下次打开即新版本。
 Service Worker 自身与 manifest 必须可重校验：`/sw.js`、`/manifest.webmanifest` 的响应头应为
 `Cache-Control: no-cache`（`_headers` 已对全站设置；浏览器对 SW 脚本自身有 24h 上限兜底，但仍会明显滞后），可用
-`curl -I https://online.seatflow.work/sw.js | grep -i cache-control` 核对。
+`curl -I https://online.seatflow.work/sw.js | grep -i cache-control` 核对。**注意**：2026-12-27 实测区域级
+Browser Cache TTL（57600s）会把自定义域上的 `/sw.js` 等 JS 改写为 `Cache-Control: max-age=57600`
+（`*.pages.dev` 上仍为 `no-cache`）；详见上文「区域级覆盖（自定义域）」。
 
 > **Avalonia 自带 SW 已显式关闭**：`StartBrowserAppAsync("out", new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false })`。
 > 12.2.1 的该选项默认即为 `false`，显式写出是为了防止升级后默认值变化，让 `avalonia-sw.js`

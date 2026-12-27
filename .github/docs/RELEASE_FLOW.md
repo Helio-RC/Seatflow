@@ -58,10 +58,10 @@
 `main`，不新增 PR 预览部署。
 
 在线版发布流水线已迁到 Cloudflare Pages 项目 `seatflow-online`（Direct Upload，生产分支
-`main`）。项目已创建，首次 production 部署已于 2026-12-27 通过 `workflow_dispatch` 成功；
-但**域名尚未切换**：切换完成前 `https://online.seatflow.work` 仍由旧
-`online_worktable` Worker 服务，Pages 部署只用本次随机 `*.pages.dev` URL 验证；切换后旧链路
-仅保留 30 天冷备。官网项目 `seatflow-web`（GitHub 集成的 apex 站点）不动。
+`main`）。首次 production 部署已于 2026-12-27 通过 `workflow_dispatch` 成功，同日完成域名切换：
+`https://online.seatflow.work` 已由 Pages 承载，旧 `online_worktable` Worker + OSS + KV 仅保留 30 天冷备；
+Pages 部署验证仍只用本次随机 `*.pages.dev` URL。固定别名 Bulk Redirect 尚未配置。官网项目
+`seatflow-web`（GitHub 集成的 apex 站点）不动。
 
 1. 预检 Pages 项目（`scripts/ci/verify_pages_project.py`，在构建之前）：必须存在、为
    **Direct Upload**（`source` 为空，非 GitHub 集成项目）、production branch 为 `main`，
@@ -104,7 +104,7 @@
 
 **不走自定义域也不打固定别名**：Cloudflare Bot 管理会对 GitHub Runner 访问自定义域返回
 403（2026-10-03 run `37106347120` 全程 403），所以冒烟只打本次部署 URL；固定别名
-`seatflow-online.pages.dev` 在切域验证后由人工配置账户级 Bulk Redirect：Source
+`seatflow-online.pages.dev` 待配置账户级 Bulk Redirect：Source
 `seatflow-online.pages.dev`、Target `https://online.seatflow.work`、301，勾选
 Preserve query string + Subpath matching + Preserve path suffix，**Include subdomains 必须
 关闭**（否则 `<short_id>.seatflow-online.pages.dev` 部署 URL 也会被 301，CI 冒烟失败；这是
@@ -114,26 +114,29 @@ Cloudflare Pages 官方 Bulk Redirect 指南的例外）。`pages.dev` 不在后
 旧 Worker `online_worktable` + OSS `online_worktable/` + KV `current` 的发布链路整体废弃
 （上传、完整性校验、KV 切换、旧版本清理、`.br` 校验均不再执行）。`scripts/ci/upload_web_oss.py`
 已删除；桌面自动更新（`download.seatflow.work` → `oss-proxy` → OSS）、`oss-proxy` /
-`installer-proxy` 与桌面分发均不动。域名切换前线上仍由旧链路服务。
+`installer-proxy` 与桌面分发均不动。在线版已切到 Pages；旧链路仅保留 30 天冷备。
 
 回滚：在 Cloudflare Dashboard / API 回滚 Pages 生产部署（保留最近 100 个、30 天内）；工作流
 不会自动回滚。单一 Failure hint 按步骤 outcome 区分「部署步骤失败」「部署步骤成功但未确认
 production」「已确认 production 后解析/冒烟失败」与「部署前步骤失败」四类，并注明首次部署没有
 上一版本可回滚。旧 OSS/KV 发布路径已删除，不再提供 `--switch-only` 回滚命令。
 
-切换与冷备（人工）：
+切换与冷备（2026-12-27 已切域，Bulk Redirect 待配置）：
 
-- Pages 项目已创建且首次 production 部署已完成；切域前复核随机部署 URL 与冒烟结果，再暂停正式版发布。
-- 移除旧 Worker 自定义域后，检查/清理 `online.seatflow.work` 的只读 AAAA `100::`
-  （`origin_worker_id`）记录；残留会阻塞 Pages 添加同主机名自定义域，必要时走 Cloudflare
-  Support。然后给 Pages 添加 `online.seatflow.work`，等待代理 CNAME 与证书 active。
-- 切域验证后配置固定别名 Bulk Redirect（Source / Target / 301 / Preserve query string +
-  Subpath matching + Preserve path suffix，Include subdomains 关闭；详见上文与
-  `docs/WebDeployment.md`）。
-- 切换后 30 天内保留旧 `online_worktable` Worker、KV namespace 与 OSS `online_worktable/`
+- 2026-12-27 已切域：Pages 自定义域 `online.seatflow.work` 为 active，DNS 为代理 CNAME →
+  `seatflow-online.pages.dev`；旧 Worker `online_worktable` 仅保留 30 天冷备。
+- 执行顺序：先给 Pages 项目添加自定义域 → 删除旧 Worker 的 `online.seatflow.work` 自定义域
+  （保留 `dl.seatflow.work`；只读 AAAA `100::` 随绑定自动清除）→ 创建代理 CNAME。
+  Pages API 添加自定义域不会自动创建 CNAME。
+- **待办**：配置固定别名 Bulk Redirect（Source / Target / 301 / Preserve query string +
+  Subpath matching / Preserve path suffix，Include subdomains 关闭；详见上文与
+  `docs/WebDeployment.md`）。当前部署令牌缺少账户级 `Bulk URL Redirects: Edit` 与
+  `Account Filter Lists: Edit` 权限，`seatflow-online.pages.dev` 仍直接 200。
+- 切域前已复核旧 Worker 的 `workers.dev` 与 previews 均关闭（只读 API 已确认）；切域后
+  在线版发布冒烟仍只打本次随机 `*.pages.dev` URL。
+- 冷备期（切域后 30 天）内保留旧 `online_worktable` Worker、KV namespace 与 OSS `online_worktable/`
   对象作为冷备；期间 `worker-secret-sync` 仍同步 `online_worktable` 的 OSS 密钥
   （`CF_WORKER_SCRIPT` 当前为 `oss-proxy,online_worktable,installer-proxy`），但不再发布新版本。
-  切域前复核旧 Worker 的 `workers.dev` 与 previews 均关闭（当前已由只读 API 确认）。
 - 冷备期紧急切回：移除 Pages 自定义域 → 把 `online.seatflow.work` 挂回旧 Worker → 处理证书/
   路由 → 确认旧 KV、OSS `online_worktable/` 前缀与密钥同步仍在。
 - 30 天后把 `CF_WORKER_SCRIPT` 改为 `oss-proxy,installer-proxy`（保留 `installer-proxy`，
@@ -194,8 +197,8 @@ full/delta 下载。
 gate 限制只允许 `main`。预发布不访问 OSS，也不部署在线版。
 
 > Pages 部署不再使用 `online_worktable` KV 命名空间或 OSS 版本目录，也不需要
-> `CF_KV_NAMESPACE_ID` 覆盖变量；旧 `upload_web_oss.py` 已删除。切换前旧 Worker 仍在使用
-> 这些资源，冷备期内保留。
+> `CF_KV_NAMESPACE_ID` 覆盖变量；旧 `upload_web_oss.py` 已删除。切域后旧 Worker 进入冷备，
+> 冷备期内仍保留这些资源。
 
 ### 签名环节说明
 
