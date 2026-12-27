@@ -160,7 +160,7 @@
 
 ## Dependencies
 
-- **UI**：Avalonia **12.2.1**（FluentTheme 基座 + 方向 B 令牌覆盖）
+- **UI**：Avalonia **12.2.2**（FluentTheme 基座 + 方向 B 令牌覆盖）
 - **MVVM**：CommunityToolkit.Mvvm 8.4 + **ReactiveUI.Avalonia 12.1.9**（B 路线，视图层普通 `UserControl`）
 - **Icons**：`FluentIcons.Avalonia` 2.1.345（清单见 [Fluent_Icons.md](Fluent_Icons.md)）
 - **字体**：Inter（`Avalonia.Fonts.Inter` / WASM 嵌入）
