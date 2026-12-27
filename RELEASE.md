@@ -39,7 +39,7 @@ SeatFlow 2.5.1 是一次可用性 + 安全性的小版本：**长按连续生成
 
 ## 在线版
 
-- [online.seatflow.work](https://online.seatflow.work) 随正式版自动切换；发布链路已迁至 Cloudflare Pages Direct Upload（旧 `online_worktable` Worker + OSS + KV 不再发布新版本；切域后保留 30 天冷备，详见 `docs/WebDeployment.md`），装为 PWA 后从图标启动即为独立窗口；不装也能在浏览器里正常使用
+- [online.seatflow.work](https://online.seatflow.work) 切域完成后随正式版自动切换；发布链路已迁至 Cloudflare Pages Direct Upload（旧 `online_worktable` Worker + OSS + KV 不再发布新版本；切域后保留 30 天冷备，详见 `docs/WebDeployment.md`），装为 PWA 后从图标启动即为独立窗口；不装也能在浏览器里正常使用
 
 ## 平台资产
 

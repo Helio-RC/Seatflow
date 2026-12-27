@@ -232,7 +232,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localh
   切换与冷备步骤见 `docs/WebDeployment.md`）。`_headers`、顶层 `404.html`、`robots.txt` 成为站点文件，
   SW 的导航缓存/回退键改为根键 `'./'`，不缓存 Pages 对 `/index.html` 的 308 重定向响应；
   `SHELL_ASSETS` 的启动页条目不再列 `./index.html`。缓存名、版本清单探测与版本清理逻辑不变。
-- 2026-12-27 首次 production 部署成功（域名仍未切换）；SW 的根键写入进一步限定为导航路径 `/`
+- 2026-12-27 首次 production 部署成功（域名仍未切换）；SW 的根键写入进一步限定为导航路径为作用域根（根部署 `/`）
   且 `response.redirected === false`，避免其它 200 HTML 路由覆盖离线启动页。
 - 现行托管、发布/冒烟/回滚与 PWA 人工验收说明以 `docs/WebDeployment.md` 与
   `.github/docs/RELEASE_FLOW.md` 为准。

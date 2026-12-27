@@ -6,7 +6,7 @@
 - 密钥名与 Worker 代码实际读取的绑定一致：OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET
 - 目标 Worker 支持逗号/空格分隔的多个脚本（共用同一把密钥）：
     CF_WORKER_SCRIPT=oss-proxy,online_worktable,installer-proxy
-  （切换前 30 天冷备期含 online_worktable；冷备结束后改为 oss-proxy,installer-proxy）
+  （切域前旧 Worker 仍在服务；切域后 30 天冷备期内仍含 online_worktable，冷备结束后改为 oss-proxy,installer-proxy）
 
 用法:
   CF_ACCOUNT_ID=... CF_API_TOKEN=... CF_WORKER_SCRIPT=oss-proxy,online_worktable,installer-proxy \

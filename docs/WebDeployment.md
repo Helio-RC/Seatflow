@@ -33,7 +33,7 @@ cd scripts/build
 在线版发布流水线已迁移到 `.github/workflows/publish-web.yml`：正式版桌面发布成功后，先预检 Pages 项目，
 再构建并部署到 Cloudflare Pages。域名切换前，新部署只通过本次随机 `*.pages.dev` URL 验证，不改动线上入口。
 构建仍可能产出 `.br` 预压缩副本，但上传前由 `scripts/ci/stage_web_pages.py` 跳过（见「在线版托管」）；
-`scripts/tests` 由 `.github/workflows/scripts-tests.yml` 在 `scripts/**` 变更时运行。
+`scripts/tests` 由 `.github/workflows/scripts-tests.yml` 在 `scripts/**`、`wwwroot/**` 或自身工作流变更时运行。
 
 ## 部署要求
 
@@ -107,18 +107,18 @@ cd scripts/build
   `PAGES` 环境仅允许 `main`，`workflow_dispatch` 也只允许 `main`。若把 Pages token 放到仓库级
   也能运行，但会失去 `PAGES` 环境的分支保护（main-only 保护主要作用于环境级 secret）。
   旧的 `CF_API_TOKEN` 仍用于 Workers/KV（含迁移冷备），**不扩权给 Pages**，Pages 部署不使用旧 token。
-- **构建与暂存**：预检通过后，`publish-web.yml` 构建 `SeatFlow.Browser`（必须 `wasm-tools`，否则原生库不链接、
-  部署白屏），再用 `scripts/ci/stage_web_pages.py` 把 `web-out/wwwroot` 暂存到 `web-pages`：
-  跳过 `.br`/`.gz`/`.map`，校验 20,000 文件与 25 MiB 单文件上限、必需文件（`index.html`、`sw.js`、
-  `manifest.webmanifest`、`404.html`、`robots.txt`、`_headers`、`_framework/dotnet.js`）以及
-  `_framework` 下 `.wasm`/`.dat` 的 10 位内容指纹。`--clean` 只清理由脚本写入同级
-  `.<name>.seatflow-stage` 归属标记的旧输出；校验或复制失败保留旧输出。构建仍可能生成 `.br`，但不上传。
 - **项目预检**：工作流在构建之前运行 `scripts/ci/verify_pages_project.py`，通过 Cloudflare API 校验 Pages 项目 `seatflow-online` 存在、为
   **Direct Upload**（非 GitHub 集成项目，`source` 为空）、生产分支为 `main`，不满足即失败。
   支持 `vars.CF_API_BASE`（裸域名或带 `/client/v4` 的完整基址，工作流会归一化），并把归一化后的
   基址传给 Wrangler 的 `CLOUDFLARE_API_BASE_URL`，预检与部署指向同一环境。
-- **部署**（Node 24，Wrangler Direct Upload）：Wrangler 版本与依赖完整性由
-  `scripts/ci/pages-deploy/package-lock.json` 锁定（`npm ci --prefix scripts/ci/pages-deploy`）。设置
+- **构建与暂存**：预检通过后，`publish-web.yml` 构建 `SeatFlow.Browser`（必须 `wasm-tools`，否则原生库不链接、
+  部署白屏）；构建完成后，Node 24 下执行 `npm ci --prefix scripts/ci/pages-deploy` 安装由
+  `package-lock.json` 锁定的 Wrangler，再用 `scripts/ci/stage_web_pages.py` 把 `web-out/wwwroot` 暂存到 `web-pages`：
+  跳过 `.br`/`.gz`/`.map`，校验 20,000 文件与 25 MiB 单文件上限、必需文件（`index.html`、`sw.js`、
+  `manifest.webmanifest`、`404.html`、`robots.txt`、`_headers`、`_framework/dotnet.js`）以及
+  `_framework` 下 `.wasm`/`.dat` 的 10 位内容指纹。`--clean` 仅清理本脚本写入同级
+  `.<name>.seatflow-stage` 归属标记的旧输出；校验或复制失败保留旧输出。构建仍可能生成 `.br`，但不上传。
+- **部署**（Node 24，Wrangler Direct Upload）：使用上一步已安装、由 `package-lock.json` 锁定的 Wrangler。设置
   `WRANGLER_OUTPUT_FILE_PATH=/tmp/seatflow-pages-deploy.jsonl` 后执行
 
   ```bash
@@ -218,6 +218,7 @@ cd scripts/build
 - [ ] 断网启动：装好且在线启动过一次后切到 Offline（或断网）再打开，能进入主界面；`sf-shell-v1` 的根键 `'./'` 内容是真正的启动页（不是 308 或 404 响应）。
 - [ ] 旧 Worker 下发 SW 的升级路径：用切换前访问过旧站、仍缓存旧 `sw.js` 的浏览器 profile 打开自定义域，DevTools → Application → Service Workers 点击 Update（或等一次导航触发检查）；确认新 `sw.js` 接管后导航回退键为 `'./'`，旧的 `./index.html` 条目即使仍在缓存也不再被读取。
 - [ ] `/index.html` 308：地址栏访问 `/index.html` 被 308 到 `/`；该重定向响应不会被写进根键缓存，离线回退仍是启动页。
+- [ ] 根键写入范围：只有作用域根路径（根部署为 `/`）的未重定向 200 HTML 才写根键；其它路径不写入（Node 测试覆盖 308、根路径重定向、非根 HTML 与子路径作用域根）。
 - [ ] 缺失路径 404：访问不存在的路径（如 `/__missing__`）与缺失资源（如 `/_framework/dotnet.js.br`）返回 404（不是 200 HTML）；404 页「返回首页」指向 `/`，嵌套缺失路径也回站点根。
 - [ ] 自定义域上的 API / CORS：在线启动计数等后端请求以 `online.seatflow.work` origin 正常工作（后端已允许该 origin），不依赖 `pages.dev`。
 - [ ] 新部署后的 SW 版本清理：下一次正式版部署后，刷新站点并再导航一次，确认版本摘要变化触发 `sf-assets-v1` 清理并能重新拉取新指纹资源；缓存名仍为 `sf-shell-v1` / `sf-assets-v1`。
@@ -241,14 +242,14 @@ Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后�
 
 | 请求 | 策略 |
 |---|---|
-| 导航（`mode === 'navigate'`） | network-first，失败回退缓存的根键 `./`（最新启动页）；只缓存根路径且未重定向的导航响应 |
+| 导航（`mode === 'navigate'`） | network-first，失败回退缓存的根键 `./`（最新启动页）；只缓存作用域根路径且未重定向的导航响应 |
 | 入口：`index.html`、`app.css`、`main.js`、`manifest.webmanifest`、`sw.js`、`_framework/dotnet.js`（**版本清单内嵌于此**）、`_framework/dotnet.boot.js`、`_framework/blazor.boot.json` | network-first（这些不带内容指纹，cache-first 会把用户钉在旧运行时） |
 | 带指纹资源：文件名匹配 `\.[a-z0-9]{10}\.(wasm\|js\|dat)$` | cache-first（同名即同内容）。**卫星资源也带指纹**（`_framework/en-US/…resources.xxx.wasm`），因此同样 cache-first；`ENTRY_DIR_MARKERS`（`_framework/en-US/`、`_content/`）只是「某天不再带指纹」时的兜底 |
 | `_content/Avalonia.Browser/*.js` | network-first（无指纹） |
 | 其它同源静态（图标、字体等） | 先回缓存、后台更新 |
 
 > **Pages 的 `/index.html` 重定向**：Cloudflare Pages 会把 `/index.html` 308 重定向到 `/`。
-> 导航回退因此改用根键 `'./'`，且只在 `response.redirected === false` 且导航路径为 `/` 时写入缓存——否则
+> 导航回退因此改用根键 `'./'`，且只在 `response.redirected === false` 且导航路径为作用域根（根部署为 `/`）时写入缓存——否则
 > 重定向响应会占住根键，离线回退拿到的不是真正的启动页。`SHELL_ASSETS` 的**启动页条目**只保留
 > `'./'`，不再列 `'./index.html'`（其余入口脚本、图标仍保留）；入口匹配仍保留 `/index.html`
 > （访问该路径时走网络并由 Pages 重定向）。

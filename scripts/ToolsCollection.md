@@ -425,7 +425,7 @@ python3 scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages 
   `_framework/dotnet.js`
 - Pages 限制：最多 20,000 个文件、单文件 ≤ 25 MiB；`_framework/` 下的 `.wasm`/`.dat` 文件名必须带
   10 位小写字母数字内容指纹（immutable 缓存依赖文件名）
-- 输出目录安全：非空默认拒绝，仅 `--clean` 允许清理；`--clean` 只清理由本脚本在同级写入
+- 输出目录安全：非空默认拒绝，仅 `--clean` 允许清理；`--clean` 仅清理本脚本在同级写入
   `.<name>.seatflow-stage` 归属标记的旧输出（不会误删任意同名目录），并拒绝与 `wwwroot`
   相同/嵌套或包含 `wwwroot`、文件系统根、文件系统顶层目录、HOME、当前工作目录等危险路径
 - 全部校验通过后才写入：先写同级临时目录，复制成功后再移除旧输出并改名（**非原子交换**）；
@@ -499,6 +499,7 @@ python3 scripts/ci/resolve_pages_deployment.py \
 - 本地运行：`cd scripts && python3 -m pytest tests/ -v`
 - `sw.js` 导航缓存测试：`node --test scripts/tests/test_sw_navigation_cache.mjs`（Node 内置 test runner，
   用 vm 加载真实 `sw.js` 验证根路径 / 重定向 / 非根路径的缓存写入行为）
-- `.github/workflows/scripts-tests.yml` 在 `scripts/**`、`wwwroot/sw.js` 或自身工作流文件变更时运行上述测试；
+- `.github/workflows/scripts-tests.yml` 在 `scripts/**`、`wwwroot/**` 或自身工作流文件变更时运行上述测试；
   覆盖 `stage_web_pages.py`、`verify_web_pages.py`、`verify_pages_project.py`、
-  `resolve_pages_deployment.py`（以及既有脚本）的离线单元测试，不访问真实 Cloudflare
+  `resolve_pages_deployment.py`（以及既有脚本）的离线单元测试，另外覆盖 `_headers`/404 静态约束与
+  SW 导航缓存；不访问真实 Cloudflare
