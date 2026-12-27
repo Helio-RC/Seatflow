@@ -47,6 +47,7 @@ public class Resources
     public static string Common_Delete => ResourceManager.GetString("Common_Delete", Culture)!;
     public static string Common_Discard => ResourceManager.GetString("Common_Discard", Culture)!;
     public static string Common_Disabled => ResourceManager.GetString("Common_Disabled", Culture)!;
+    public static string Common_Done => ResourceManager.GetString("Common_Done", Culture)!;
     public static string Common_DontRemind => ResourceManager.GetString("Common_DontRemind", Culture)!;
     public static string Common_Enabled => ResourceManager.GetString("Common_Enabled", Culture)!;
     public static string Common_Later => ResourceManager.GetString("Common_Later", Culture)!;
@@ -731,9 +732,8 @@ public class Resources
     public static string Venue_DisabledSeatsSavePickTooltip => ResourceManager.GetString("Venue_DisabledSeatsSavePickTooltip", Culture)!;
     public static string Venue_DisabledSeatsTooltip => ResourceManager.GetString("Venue_DisabledSeatsTooltip", Culture)!;
     public static string Venue_DoorFmt => ResourceManager.GetString("Venue_DoorFmt", Culture)!;
+    public static string Venue_DoorPickHint => ResourceManager.GetString("Venue_DoorPickHint", Culture)!;
     public static string Venue_DoorSection => ResourceManager.GetString("Venue_DoorSection", Culture)!;
-    public static string Venue_DoorXTooltip => ResourceManager.GetString("Venue_DoorXTooltip", Culture)!;
-    public static string Venue_DoorYTooltip => ResourceManager.GetString("Venue_DoorYTooltip", Culture)!;
     public static string Venue_DragHint => ResourceManager.GetString("Venue_DragHint", Culture)!;
     public static string Venue_EndAngle => ResourceManager.GetString("Venue_EndAngle", Culture)!;
     public static string Venue_EndAngleTooltip => ResourceManager.GetString("Venue_EndAngleTooltip", Culture)!;

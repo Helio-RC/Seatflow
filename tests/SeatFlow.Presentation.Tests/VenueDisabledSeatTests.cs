@@ -10,6 +10,7 @@ using SeatFlow.Presentation.Avalonia.Controls;
 using SeatFlow.Presentation.Avalonia.Services;
 using SeatFlow.Presentation.Avalonia.ViewModels;
 using SeatFlow.Presentation.Avalonia.Views;
+using static SeatFlow.Presentation.Tests.VenueTestHarness;
 
 namespace SeatFlow.Presentation.Tests;
 
@@ -24,48 +25,7 @@ public class VenueDisabledSeatTests
         List<int>? columnRowCounts = null,
         string id = "v1",
         string name = "测试会场")
-        => new()
-        {
-            Id = id,
-            Name = name,
-            LayoutType = LayoutType.Grid,
-            Metadata = new GridLayoutMetadata
-            {
-                Rows = rows,
-                Columns = columns,
-                ColumnRowCounts = columnRowCounts ?? [],
-            },
-        };
-
-    private static async Task<VenueConfigurationViewModel> CreateLoadedVmAsync(ClassroomLayoutDefinition layout)
-    {
-        var facade = Substitute.For<IApplicationFacade>();
-        facade.LoadVenueAsync("v1", Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<ClassroomLayoutDefinition?>(layout));
-        facade.ListVenueSummariesAsync(Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyList<VenueSummary>>([new VenueSummary("v1", layout.Name)]));
-
-        var vm = new VenueConfigurationViewModel(
-            facade,
-            Substitute.For<IFileService>(),
-            Substitute.For<IDialogGate>(),
-            new ShellLayoutService(),
-            NullDialogService.Instance);
-
-        vm.SelectedVenueItem = new VenueItem("v1", layout.Name);
-        await WaitUntilAsync(() => vm.ColumnRowCountOptions.Count > 0 || vm.SelectedLayoutType == LayoutType.Polar);
-        return vm;
-    }
-
-    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 3000)
-    {
-        var started = Environment.TickCount64;
-        while (!condition() && Environment.TickCount64 - started < timeoutMs)
-            await Task.Delay(15);
-
-        if (!condition())
-            throw new TimeoutException($"等待条件超时（{timeoutMs}ms）");
-    }
+        => GridLayout(rows: rows, columns: columns, columnRowCounts: columnRowCounts, id: id, name: name);
 
     private static SeatVisual GridSeat(int row, int column)
         => new("s", 0, 0, 10, 10, Row: row, Column: column);

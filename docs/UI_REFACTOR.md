@@ -86,6 +86,13 @@ Presentation.Avalonia 经多轮功能迭代后出现典型技术债：全项目�
 | M6 测试/性能/文档 | Headless UI 测试项目（65 例）；视觉基线（明/暗 × 4 视图）；M1–M6 性能复测；绑定诊断 0 警告；文档同步（AGENTS.md/INDEX/Design_Spec/WebDeployment/ONBOARDING_GUIDE） |
 | M7 响应式三档与手机档 | `LayoutTier` 三档断点（Desktop/Compact/Phone，ADR-015）替代 `IsCompact`；手机档底部 Tab 导航与无顶栏外壳；`SideDrawerState` 三态（内联/右抽屉/全屏覆盖 + 返回头部）；命令栏三档行为（全文字/图标化/标题+图标+⋯）；会场配置页列表抽屉化 + 字段流式 + 门行/工具行换行；对话框集中钳制（`DialogSizing`，桌面按 owner / Web 按视口）；桌面最小尺寸 360×480；引导卡片手机档 Bottom 定位 + 引导步骤自适应展开侧栏/面板（目标不可见回退居中）；Headless 不变量测试 + 手机尺寸视觉基线（360×640 / 390×844）；TestAppBuilder 注册 Inter 字体 |
 
+会后补充（2026-12-26）：会场页引入编辑区容器级两栏预览阈值（≥`LayoutBreakpoints.Compact` 时预览固定右侧，
+右列宽 40% 且限制 380–520px；画布高度随视口、最小 380px；窄屏预览在配置下方），由视图实测编辑区宽高
+交给 `VenuePreviewLayoutState`，是 ADR-015 决策 1 的页面级例外；同时将 Grid/Polar 门位置改为预览点击
+放置/删除、列表内联改名并持久化到 `Obstacle.Label`；门模式给座位区（含内部过道）覆盖模糊蒙版（Polar 圆盘按内容裁剪），仅允许
+在会场四周放门（当前板面外的画布留白也可，由预览板面自动扩展），已有门仍可点击删除；
+窄屏进入禁用座位/门放置模式时滚动整张预览卡片。
+
 终验后的收尾提交还包括：主题色可调（默认 `#83B6DE`/跟随系统）与主按钮悬停前景修复、
 画布右下角缩放控制条、座位姓名两行换行、快照预览座位尺寸按坐标等比放大、关于页依赖清单更新、
 网页端设置页卡片网格错位修复（`WrapPanel.ItemWidth` 会把固定宽度也分配给 `IsVisible=false` 的子项，

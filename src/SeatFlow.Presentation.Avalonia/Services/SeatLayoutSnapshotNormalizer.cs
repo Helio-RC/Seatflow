@@ -11,13 +11,29 @@ namespace SeatFlow.Presentation.Avalonia.Services;
 /// </summary>
 public static class SeatLayoutSnapshotNormalizer
 {
+    /// <summary>归一化后内容距板面边缘的留白（板面单位）。</summary>
+    public const double ContentPadding = 24;
+
     /// <summary>将内容平移至正坐标并计算板面尺寸（SeatingCanvas 会自动适配视口）。</summary>
     public static SeatLayoutSnapshot Normalize(
         IReadOnlyList<SeatVisual> seats,
         IReadOnlyList<BoardOverlay> overlays)
+        => Normalize(seats, overlays, out _, out _);
+
+    /// <summary>
+    /// 将内容平移至正坐标并计算板面尺寸，同时返回平移量（供预览点击坐标反算）。
+    /// </summary>
+    public static SeatLayoutSnapshot Normalize(
+        IReadOnlyList<SeatVisual> seats,
+        IReadOnlyList<BoardOverlay> overlays,
+        out double offsetX,
+        out double offsetY)
     {
         ArgumentNullException.ThrowIfNull(seats);
         ArgumentNullException.ThrowIfNull(overlays);
+
+        offsetX = 0;
+        offsetY = 0;
 
         if (seats.Count == 0 && overlays.Count == 0)
             return SeatLayoutSnapshot.Empty;
@@ -38,9 +54,11 @@ public static class SeatLayoutSnapshotNormalizer
         foreach (var o in overlays)
             Acc(o.X, o.Y, o.Width, o.Height);
 
-        const double padding = 24;
+        const double padding = ContentPadding;
         double dx = padding - minX;
         double dy = padding - minY;
+        offsetX = dx;
+        offsetY = dy;
 
         var movedSeats = seats.Select(s => s with { X = s.X + dx, Y = s.Y + dy }).ToList();
         var movedOverlays = overlays.Select(o => o with { X = o.X + dx, Y = o.Y + dy }).ToList();

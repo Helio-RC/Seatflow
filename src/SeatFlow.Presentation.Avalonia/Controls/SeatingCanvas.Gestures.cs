@@ -25,6 +25,8 @@ public sealed partial class SeatingCanvas
     /// <summary>当前手势的归属指针（触摸/鼠标/手写笔）；非 null 时忽略其它指针的按下。</summary>
     private IPointer? _activePointer;
     private bool _isPointerPressed;
+    /// <summary>门拾取模式下的单指针点击手势（不进入拖拽/平移/捏合）。</summary>
+    private bool _isDoorPickPress;
 
     // ── 双指缩放（触摸设备没有滚轮，捏合是唯一顺手的缩放手势） ──
     /// <summary>第一根手指：双指缩放的锚点参照之一。</summary>
@@ -91,6 +93,14 @@ public sealed partial class SeatingCanvas
         var isTouch = e.Pointer.Type is PointerType.Touch or PointerType.Pen;
         if (!isTouch && !props.IsLeftButtonPressed) return;
 
+        // 门拾取模式只允许单指针点击（放置/删除）；忽略第二根手指，避免误入捏合。
+        if (IsDoorPicking
+            && _activePointer is not null
+            && !ReferenceEquals(_activePointer, e.Pointer))
+        {
+            return;
+        }
+
         // 双指（触摸）→ 进入双指缩放，而不是把第二根手指丢掉：
         // 触摸设备上没有滚轮，双指捏合是唯一顺手的放大/缩小手势。
         var isSecondTouch = _activePointer is not null
@@ -132,6 +142,13 @@ public sealed partial class SeatingCanvas
         Focus();
         _pointerPosition = e.GetPosition(this);
         _pressPosition = _pointerPosition;
+
+        if (IsDoorPicking)
+        {
+            _isDoorPickPress = true;
+            e.Pointer.Capture(this);
+            return;
+        }
 
         var seat = HitTestSeat(_pointerPosition);
         if (seat is not null && (IsSeatPicking || !seat.IsDisabled))
@@ -176,6 +193,10 @@ public sealed partial class SeatingCanvas
             return;
 
         _pointerPosition = e.GetPosition(this);
+
+        // 门拾取模式下不拖拽/平移/切换悬停光标，只等抬手判定是否触发点击。
+        if (_isDoorPickPress || IsDoorPicking)
+            return;
 
         // 触摸/手写笔不维护悬停游标（没有悬停态），仅记录位置
         if (e.Pointer.Type is PointerType.Touch or PointerType.Pen && !_isPanning && _dragSeatId is null)
@@ -322,6 +343,14 @@ public sealed partial class SeatingCanvas
             if (isCancel)
                 return true;
 
+            if (_isDoorPickPress)
+            {
+                var moved = PointerGesture.ExceedsThreshold(position, _pressPosition, DragThreshold);
+                if (!moved && IsDoorPicking)
+                    BoardClicked?.Invoke(this, new BoardClickEventArgs(ToBoard(position)));
+                return true;
+            }
+
             if (_isPanning)
                 return true;
 
@@ -373,6 +402,7 @@ public sealed partial class SeatingCanvas
         _dragGrabOffset = default;
         _activePointer = null;
         _isPointerPressed = false;
+        _isDoorPickPress = false;
         _pinchFirstPointer = null;
         _pinchSecondPointer = null;
         _pinchSecondPosition = default;

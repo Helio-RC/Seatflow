@@ -45,6 +45,7 @@
 | `SfSeatBgColor` / `SfSeatBorderColor` | `#FFFFFF` / `#C9D4E0` | 空座位 |
 | `SfSeatOccupiedColor` / `Border` / `Fg` | `#E4E9FB` / `#8FA3E8` / `#2C3E9E` | 已分配座位 |
 | `SfFixedColor` | `#3B5BDB` | 固定座位标记 |
+| `SfModalMaskColor` / `SfDoorMaskColor` | `#73101A18` / `#4D101A18` | 弹层遮罩 / 门模式座位区蒙版（更轻） |
 
 ### Dark（夜校工作台）
 
@@ -55,6 +56,7 @@
 | `SfBorderColor` | `#22304A` | 边框 |
 | `SfTextColor` / `SfTextDimColor` | `#E7ECF5` / `#9AA8C0` | 主 / 次文本 |
 | `SfAccentColor` | `#7C93FF` | 强调（暗色提亮） |
+| `SfModalMaskColor` / `SfDoorMaskColor` | `#A6101420` / `#66101420` | 弹层遮罩 / 门模式座位区蒙版（更轻） |
 
 > 状态色在暗色下统一提亮（由 `ThemeDictionaries` 提供），状态必须同时有文字/图标语义，不能只靠颜色。
 
@@ -124,6 +126,12 @@
   - **手机档 ≤600px**：底部 Tab 栏（排座 / 人员 / 会场 / 策略 / 更多；禁用页隐藏，更多为 `MenuFlyout`），
     无外壳顶栏与侧栏；页面面板全屏覆盖（无遮罩 + `sf-takeover-header` 返回头部，选择后自动收起）；
     命令栏 = 标题 + 4–6 个高频图标 + `⋯` 溢出菜单；对话框按视口钳制（`DialogSizing`）；设置卡片单列；
+  - **会场页容器级预览阈值**：编辑区实际宽度（不含外壳导航与会场列表）≥900px 时预览固定在配置右侧
+    （右列宽 40%，限制 380–520px；配置列独立滚动，画布高度随视口自适应、最小 380px），窄屏回到配置下方；
+    窄屏进入禁用座位/门放置模式时自动滚动到预览卡片（保证画布可见），宽屏/退出/保存不滚。该阈值复用
+    `LayoutBreakpoints.Compact`，由编辑区容器实测驱动，属 ADR-015 的页面级例外；
+  - **会场页门选择模式**：座位区（含内部过道）覆盖 `SfDoorMaskBrush` + `BlurEffect` 模糊蒙版（Polar 圆盘按座位/讲台内容范围裁剪），蒙版内禁止新增门
+    （已有门仍可点击删除），门只允许放在会场四周；提示「门仅能放置在会场的四周」；
   - 断点常量 `LayoutBreakpoints.Compact=900 / Phone=600`；桌面窗口最小 360×480（可缩到手机比例）。
 - 新增样式类：`sf-tabbar`（底部 Tab 容器）/ `sf-tab`（Tab 项，含 `sf-active` 高亮）/ `sf-takeover-header`（全屏面板返回头部）/ `sf-hold`（长按按钮：悬停换文案 + 按下 400ms 渐深；内容需按约定放 `sf-hold-label` / `sf-hold-label-hover` 两段文案，长按进行中由 code-behind 挂 `sf-holding`）。
 - **左列表侧栏统一**：人员管理、策略配置、会场与布局共用 `SfSurface2Brush` 平铺侧栏 + 右侧分隔线 + `ListBox.sf-select`，桌面内联 240/260、紧凑右抽屉、手机全屏覆盖，不再使用悬浮卡片（无外边距/圆角/`sf-panel`）；会场项采用「名称 + 座位数 + 布局类型」两行结构，与人员页一致。

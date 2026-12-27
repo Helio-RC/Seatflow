@@ -217,6 +217,9 @@ fieldType 在 codeBlock 中额外支持 `StudentPicker`、`SeatPosition`。
 - 序列化使用 `JsonNamingPolicy.CamelCase`，所有字段在 JSON 中为小写驼峰
 - `layoutType` 为数字枚举值，`layoutTypeString` 为对应字符串 — 迁移器中优先使用 `layoutTypeString`
 - `Seat` 多态序列化通过 `SeatJsonConverter` 写入 `Type`（大写）鉴别器字段
+- 可选字段使用可空类型并在 `null` 时省略写出（`[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`），
+  旧文件缺字段时由读取方提供默认回退、不升文件版本也不写迁移器（例：`Obstacle.Label` 为门名，JSON 键 `label`，
+  缺省时界面回退为「门 N」）
 
 ## 提交约定
 

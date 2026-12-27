@@ -2,11 +2,11 @@
   x:Class="SeatFlow.Presentation.Avalonia.Views.VenueConfigurationView"
   xmlns="https://github.com/avaloniaui"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  xmlns:controls="using:SeatFlow.Presentation.Avalonia.Controls"
   xmlns:conv="using:SeatFlow.Presentation.Avalonia.Converters"
   xmlns:fic="using:FluentIcons.Avalonia"
   xmlns:ficEnum="clr-namespace:FluentIcons.Common;assembly=FluentIcons.Common"
   xmlns:lang="using:SeatFlow.Presentation.Avalonia.Lang"
+  xmlns:views="using:SeatFlow.Presentation.Avalonia.Views"
   xmlns:vm="using:SeatFlow.Presentation.Avalonia.ViewModels"
   x:DataType="vm:VenueConfigurationViewModel">
 
@@ -229,7 +229,7 @@
       </Border>
 
       <!--  右侧：编辑器 / 空态  -->
-      <Grid Grid.Column="1">
+      <Grid x:Name="EditorRegion" Grid.Column="1" SizeChanged="OnEditorRegionSizeChanged">
         <!--  空状态  -->
         <StackPanel
           HorizontalAlignment="Center"
@@ -252,8 +252,9 @@
         </StackPanel>
 
         <!--  编辑器  -->
-        <ScrollViewer IsVisible="{Binding HasSelectedVenue}">
-          <StackPanel Margin="8,12,16,12" Spacing="12">
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasSelectedVenue}">
+          <ScrollViewer x:Name="EditorScroll" Grid.Column="0">
+            <StackPanel Margin="8,12,16,12" Spacing="12">
 
             <!--  布局类型  -->
             <Border x:Name="LayoutTypePanel" Classes="sf-card">
@@ -776,11 +777,21 @@
                     Text="{x:Static lang:Resources.Venue_DoorSection}" />
                   <Button
                     Classes="sf-btn sf-sm"
-                    Command="{Binding AddDoorCommand}"
+                    Command="{Binding ToggleDoorPlacingCommand}"
+                    IsVisible="{Binding IsPlacingDoors, Converter={x:Static conv:BoolConverters.Negate}}"
                     ToolTip.Tip="{x:Static lang:Resources.Venue_AddDoorTooltip}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <fic:FluentIcon FontSize="12" Icon="{x:Static ficEnum:Icon.Add}" />
                       <TextBlock Classes="sf-xs" Text="{x:Static lang:Resources.Venue_AddDoor}" />
+                    </StackPanel>
+                  </Button>
+                  <Button
+                    Classes="sf-btn sf-sm sf-primary"
+                    Command="{Binding ToggleDoorPlacingCommand}"
+                    IsVisible="{Binding IsPlacingDoors}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <fic:FluentIcon FontSize="12" Icon="{x:Static ficEnum:Icon.CheckmarkCircle}" />
+                      <TextBlock Classes="sf-xs" Text="{x:Static lang:Resources.Common_Done}" />
                     </StackPanel>
                   </Button>
                 </StackPanel>
@@ -791,42 +802,16 @@
                         Padding="0,4"
                         BorderBrush="{DynamicResource SfBorderBrush}"
                         BorderThickness="0,0,0,1">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                          <TextBlock
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                          <TextBox
+                            Grid.Column="0"
                             VerticalAlignment="Center"
-                            Classes="sf-xs sf-dim"
-                            Text="{Binding Label}" />
-                          <WrapPanel
-                            Grid.Column="1"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            ItemSpacing="6"
-                            LineSpacing="4">
-                            <TextBlock
-                              VerticalAlignment="Center"
-                              Classes="sf-xs sf-dim"
-                              Text="X :" />
-                            <NumericUpDown
-                              Width="110"
-                              Classes="sf-input"
-                              Maximum="2000"
-                              Minimum="0"
-                              ToolTip.Tip="{x:Static lang:Resources.Venue_DoorXTooltip}"
-                              Value="{Binding X, Mode=TwoWay}" />
-                            <TextBlock
-                              VerticalAlignment="Center"
-                              Classes="sf-xs sf-dim"
-                              Text="Y :" />
-                            <NumericUpDown
-                              Width="110"
-                              Classes="sf-input"
-                              Maximum="2000"
-                              Minimum="0"
-                              ToolTip.Tip="{x:Static lang:Resources.Venue_DoorYTooltip}"
-                              Value="{Binding Y, Mode=TwoWay}" />
-                          </WrapPanel>
+                            Classes="sf-input"
+                            KeyDown="OnDoorLabelKeyDown"
+                            LostFocus="OnDoorLabelLostFocus"
+                            Text="{Binding Label, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                           <Button
-                            Grid.Column="2"
+                            Grid.Column="1"
                             Classes="sf-btn sf-sm sf-icon"
                             Command="{Binding $parent[UserControl].DataContext.RemoveDoorCommand}"
                             CommandParameter="{Binding}"
@@ -1026,65 +1011,28 @@
               </DockPanel>
             </Border>
 
-            <!--  ═══ 预览（自绘 SeatingCanvas）  ═══  -->
-            <Border Classes="sf-card">
-              <DockPanel>
-                <Grid
-                  Margin="0,0,0,8"
-                  ColumnDefinitions="*,Auto"
-                  DockPanel.Dock="Top">
-                  <StackPanel
-                    VerticalAlignment="Center"
-                    Orientation="Horizontal"
-                    Spacing="8">
-                    <TextBlock Classes="sf-h3" Text="{x:Static lang:Resources.Venue_Preview}" />
-                    <TextBlock
-                      VerticalAlignment="Center"
-                      Classes="sf-hint"
-                      IsVisible="{Binding IsPickingDisabledSeats, Converter={x:Static conv:BoolConverters.Negate}}"
-                      Text="{x:Static lang:Resources.Venue_DragHint}" />
-                    <TextBlock
-                      VerticalAlignment="Center"
-                      Classes="sf-hint"
-                      IsVisible="{Binding IsPickingDisabledSeats}"
-                      Text="{x:Static lang:Resources.Venue_DisabledSeatsPickingHint}" />
-                  </StackPanel>
-                  <StackPanel
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Orientation="Horizontal"
-                    Spacing="8">
-                    <Button
-                      Classes="sf-btn sf-sm"
-                      Command="{Binding SaveDisabledSeatsPickingCommand}"
-                      IsEnabled="{Binding IsPickingDisabledSeats}"
-                      ToolTip.Tip="{x:Static lang:Resources.Venue_DisabledSeatsSavePickTooltip}">
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <fic:FluentIcon FontSize="12" Icon="{x:Static ficEnum:Icon.CheckmarkCircle}" />
-                        <TextBlock Classes="sf-xs" Text="{x:Static lang:Resources.Venue_DisabledSeatsSavePick}" />
-                      </StackPanel>
-                    </Button>
-                    <TextBlock
-                      VerticalAlignment="Center"
-                      Classes="sf-xs sf-num sf-dim"
-                      Text="{Binding PreviewSeatCountDisplay}" />
-                  </StackPanel>
-                </Grid>
-                <Border
-                  Height="380"
-                  Padding="0"
-                  Classes="sf-inset"
-                  ClipToBounds="True">
-                  <controls:SeatingCanvas
-                    IsSeatPicking="{Binding IsPickingDisabledSeats}"
-                    SeatClicked="OnPreviewSeatClicked"
-                    Snapshot="{Binding PreviewSnapshot}" />
-                </Border>
-              </DockPanel>
-            </Border>
+              <!--  ═══ 预览（自绘 SeatingCanvas）  ═══  -->
+              <views:VenuePreviewCard
+                x:Name="InlinePreviewCard"
+                CanvasHeight="{Binding PreviewLayout.PreviewCanvasHeight}"
+                IsVisible="{Binding PreviewLayout.IsPreviewSideBySide, Converter={x:Static conv:BoolConverters.Negate}}" />
 
-          </StackPanel>
-        </ScrollViewer>
+            </StackPanel>
+          </ScrollViewer>
+          <ScrollViewer
+            x:Name="SidePreviewScroll"
+            Grid.Column="1"
+            Width="{Binding PreviewLayout.PreviewColumnWidth}"
+            IsVisible="{Binding PreviewLayout.IsPreviewSideBySide}"
+            VerticalScrollBarVisibility="Auto">
+            <Border Margin="8,12,16,12">
+              <views:VenuePreviewCard
+                x:Name="SidePreviewCard"
+                IsVisible="{Binding PreviewLayout.IsPreviewSideBySide}"
+                CanvasHeight="{Binding PreviewLayout.PreviewCanvasHeight}" />
+            </Border>
+          </ScrollViewer>
+        </Grid>
       </Grid>
 
       <!--  窄屏抽屉遮罩：点击关闭  -->
