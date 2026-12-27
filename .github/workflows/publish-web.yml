@@ -229,6 +229,6 @@ jobs:
               rollback_hint
               ;;
             *)
-              echo "::error::部署前步骤（预检/构建/暂存/安装 Wrangler）失败；尚未写入 Pages 生产部署，线上不受影响。修复后重新运行本工作流即可。"
+              echo "::error::部署前步骤（checkout/setup/预检/构建/暂存/安装 Wrangler）失败；尚未写入 Pages 生产部署，线上不受影响。修复后重新运行本工作流即可。"
               ;;
           esac

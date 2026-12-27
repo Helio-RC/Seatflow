@@ -4,12 +4,12 @@ on:
   push:
     paths:
       - 'scripts/**'
-      - 'src/SeatFlow.Browser/wwwroot/sw.js'
+      - 'src/SeatFlow.Browser/wwwroot/**'
       - '.github/workflows/scripts-tests.yml'
   pull_request:
     paths:
       - 'scripts/**'
-      - 'src/SeatFlow.Browser/wwwroot/sw.js'
+      - 'src/SeatFlow.Browser/wwwroot/**'
       - '.github/workflows/scripts-tests.yml'
 
 permissions:

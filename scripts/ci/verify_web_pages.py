@@ -234,7 +234,8 @@ def select_probe_wasm(build_dir: Path) -> str:
     selected = _select_probe(
         build_dir, ".wasm", FINGERPRINT_WASM_RE, required=True
     )
-    assert selected is not None
+    if selected is None:
+        raise VerificationError("未能选择 wasm 探针文件")
     return selected
 
 
@@ -243,6 +244,8 @@ def select_probe_dat(build_dir: Path) -> Optional[str]:
 
     .NET WASM 的 ICU 数据通常是 `icudt_*.dat`，在 _headers 中声明为
     application/wasm 以触发 Cloudflare 的 Brotli 自动压缩（见 wwwroot/_headers）。
+    生产产物中的 .dat 由 stage_web_pages.py 的 10 位指纹守卫约束；手工指向任意
+    build-dir 时最终回退池也接受无指纹 .dat，与 wasm 探针一致。
     """
     return _select_probe(build_dir, ".dat", FINGERPRINT_DAT_RE, required=False)
 
@@ -434,14 +437,6 @@ def check_immutable_asset(report: Report, path: str, response: Response) -> None
         )
 
 
-def check_wasm(report: Report, path: str, response: Response) -> None:
-    check_immutable_asset(report, path, response)
-
-
-def check_dat(report: Report, path: str, response: Response) -> None:
-    check_immutable_asset(report, path, response)
-
-
 def check_missing(report: Report, path: str, response: Response) -> None:
     expect_status(report, path, response, 404)
 
@@ -535,7 +530,7 @@ def verify_deployment(
         ),
     )
     probe_path = "/" + wasm_relative
-    check_wasm(
+    check_immutable_asset(
         report,
         probe_path,
         request_checked(
@@ -546,7 +541,7 @@ def verify_deployment(
         ),
     )
     if dat_relative:
-        check_dat(
+        check_immutable_asset(
             report,
             "/" + dat_relative,
             request_checked(

@@ -97,6 +97,7 @@ def test_parse_deployment_allows_missing_commit_hash():
         "https://seatflow-online.pages.dev",
         "https://a8d32799.seatflow-online.pages.dev/path",
         "https://a8d32799.seatflow-online.pages.dev/?q=1",
+        "https://a8d32799.seatflow-online.pages.dev/#frag",
         "https://a8d32799.seatflow-online.pages.dev.evil.test",
     ],
 )
@@ -171,3 +172,16 @@ def test_main_requires_github_output(monkeypatch, tmp_path, capsys):
 
     assert rc == 1
     assert "GITHUB_OUTPUT" in capsys.readouterr().err
+
+
+def test_main_reports_non_utf8_jsonl(monkeypatch, tmp_path, capsys):
+    jsonl = tmp_path / "wrangler.jsonl"
+    jsonl.write_bytes(b"\xff\xfe\x00")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "github-output"))
+
+    rc = resolve_pages_deployment.main(
+        ["--jsonl", str(jsonl), "--project", PROJECT]
+    )
+
+    assert rc == 1
+    assert "无法读取" in capsys.readouterr().err

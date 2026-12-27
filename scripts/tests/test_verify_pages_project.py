@@ -55,10 +55,20 @@ def success_payload(**result_overrides):
             "https://proxy.example.test",
             "https://proxy.example.test/client/v4",
         ),
+        (
+            "api.cloudflare.com",
+            "https://api.cloudflare.com/client/v4",
+        ),
     ],
 )
 def test_normalize_api_base(value, expected):
     assert verify_pages_project.normalize_api_base(value) == expected
+
+
+@pytest.mark.parametrize("value", ["ftp://example.test", "https://", "http:///nohost"])
+def test_normalize_api_base_rejects_invalid_scheme_or_host(value):
+    with pytest.raises(ValueError):
+        verify_pages_project.normalize_api_base(value)
 
 
 def test_fetch_project_uses_account_project_and_bearer(monkeypatch):
@@ -211,3 +221,106 @@ def test_main_reports_wrong_branch(monkeypatch, capsys):
 
     assert rc == 1
     assert "必须为 'main'" in capsys.readouterr().err
+
+
+def test_fetch_project_reports_non_404_http_error(monkeypatch):
+    body = io.BytesIO(b'{"success":false,"errors":[{"message":"forbidden"}]}')
+
+    def fake_urlopen(request, timeout=None):
+        raise urllib.error.HTTPError(
+            request.full_url, 500, "Server Error", Message(), body
+        )
+
+    monkeypatch.setattr(
+        verify_pages_project.urllib.request, "urlopen", fake_urlopen
+    )
+    with pytest.raises(
+        verify_pages_project.ProjectCheckError, match="HTTP 500"
+    ):
+        verify_pages_project.fetch_project(
+            "https://api.cloudflare.com/client/v4",
+            "acc-123",
+            "token-value",
+            "seatflow-online",
+        )
+
+
+def test_fetch_project_reports_connection_error(monkeypatch):
+    def fake_urlopen(request, timeout=None):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(
+        verify_pages_project.urllib.request, "urlopen", fake_urlopen
+    )
+    with pytest.raises(
+        verify_pages_project.ProjectCheckError, match="connection refused"
+    ):
+        verify_pages_project.fetch_project(
+            "https://api.cloudflare.com/client/v4",
+            "acc-123",
+            "token-value",
+            "seatflow-online",
+        )
+
+
+def test_fetch_project_reports_non_json_response(monkeypatch):
+    class RawResponse:
+        def read(self, size=-1):
+            return b"not-json"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+    monkeypatch.setattr(
+        verify_pages_project.urllib.request,
+        "urlopen",
+        lambda request, timeout=None: RawResponse(),
+    )
+    with pytest.raises(verify_pages_project.ProjectCheckError):
+        verify_pages_project.fetch_project(
+            "https://api.cloudflare.com/client/v4",
+            "acc-123",
+            "token-value",
+            "seatflow-online",
+        )
+
+
+def test_main_reports_invalid_api_base_without_request(monkeypatch, capsys):
+    called = False
+
+    def fake_urlopen(request, timeout=None):
+        nonlocal called
+        called = True
+        return FakeResponse(success_payload())
+
+    monkeypatch.setattr(
+        verify_pages_project.urllib.request, "urlopen", fake_urlopen
+    )
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acc-123")
+    monkeypatch.setenv("CF_PAGES_API_TOKEN", "token-value")
+    monkeypatch.setenv("CF_API_BASE", "ftp://example.test")
+
+    rc = verify_pages_project.main(["--project", "seatflow-online"])
+
+    assert rc == 1
+    assert "不是合法的 http(s) 基址" in capsys.readouterr().err
+    assert not called
+
+
+def test_main_reports_github_output_write_failure(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(
+        verify_pages_project.urllib.request,
+        "urlopen",
+        lambda request, timeout=None: FakeResponse(success_payload()),
+    )
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acc-123")
+    monkeypatch.setenv("CF_PAGES_API_TOKEN", "token-value")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "missing" / "out"))
+
+    rc = verify_pages_project.main(["--project", "seatflow-online"])
+
+    assert rc == 1
+    assert "GITHUB_OUTPUT" in capsys.readouterr().err

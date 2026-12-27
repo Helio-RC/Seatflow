@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 DEFAULT_API_BASE = "https://api.cloudflare.com"
@@ -30,8 +31,13 @@ class ProjectCheckError(Exception):
 
 
 def normalize_api_base(value: str | None) -> str:
-    """兼容裸域名、尾部斜杠与已带 /client/v4 的完整基址。"""
+    """兼容裸域名、尾部斜杠与已带 /client/v4 的完整基址；无 scheme 时补 https://。"""
     raw = (value or "").strip() or DEFAULT_API_BASE
+    if "://" not in raw:
+        raw = f"https://{raw}"
+    parsed = urllib.parse.urlsplit(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"CF_API_BASE 不是合法的 http(s) 基址: {value!r}")
     base = raw.rstrip("/")
     if not base.endswith("/client/v4"):
         base += "/client/v4"
@@ -43,14 +49,14 @@ def fetch_project(
 ) -> dict:
     """读取 Pages 项目；HTTP/网络/JSON 错误统一转为 ProjectCheckError。"""
     url = f"{api_base}/accounts/{account_id}/pages/projects/{project}"
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        },
-    )
     try:
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+        )
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
@@ -104,8 +110,11 @@ def append_github_output(name: str, value: str) -> None:
     output_path = os.environ.get("GITHUB_OUTPUT")
     if not output_path:
         return
-    with open(output_path, "a", encoding="utf-8") as output:
-        output.write(f"{name}={value}\n")
+    try:
+        with open(output_path, "a", encoding="utf-8") as output:
+            output.write(f"{name}={value}\n")
+    except OSError as error:
+        raise ProjectCheckError(f"写入 GITHUB_OUTPUT 失败：{error}") from error
 
 
 def check_project(
@@ -142,14 +151,14 @@ def main(argv=None) -> int:
 
     account_id = os.environ["CF_ACCOUNT_ID"]
     token = os.environ["CF_PAGES_API_TOKEN"]
-    api_base = normalize_api_base(os.environ.get("CF_API_BASE"))
     try:
+        api_base = normalize_api_base(os.environ.get("CF_API_BASE"))
         check_project(api_base, account_id, token, args.project)
-    except ProjectCheckError as error:
+        append_github_output("api_base", api_base)
+    except (ProjectCheckError, ValueError) as error:
         print(f"✗ {error}", file=sys.stderr)
         return 1
 
-    append_github_output("api_base", api_base)
     return 0
 
 

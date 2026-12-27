@@ -87,7 +87,7 @@ def parse_deployment(
     host = (parsed.hostname or "").lower()
     if (
         parsed.scheme != "https"
-        or parsed.path not in ("", "/")
+        or parsed.path
         or parsed.query
         or parsed.fragment
         or not host.endswith(f".{project}.pages.dev")
@@ -131,7 +131,7 @@ def main(argv=None) -> int:
     try:
         with open(args.jsonl, encoding="utf-8") as handle:
             text = handle.read()
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         print(
             f"✗ 无法读取 Wrangler 输出文件 {args.jsonl}: {error}",
             file=sys.stderr,

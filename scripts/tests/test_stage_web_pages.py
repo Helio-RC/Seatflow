@@ -208,6 +208,15 @@ def test_non_empty_out_with_clean_succeeds(tmp_path):
     assert (out / "index.html").exists()
 
 
+def test_clean_works_when_output_does_not_exist(tmp_path):
+    wwwroot = make_wwwroot(tmp_path)
+    out = tmp_path / "web-pages"
+
+    assert run_stage(wwwroot, out, "--clean") == 0
+    assert (out / "index.html").exists()
+    assert stage_marker(out).is_file()
+
+
 def test_non_empty_out_with_clean_requires_owner_marker(tmp_path, capsys):
     wwwroot = make_wwwroot(tmp_path)
     out = tmp_path / "web-pages"
@@ -219,6 +228,32 @@ def test_non_empty_out_with_clean_requires_owner_marker(tmp_path, capsys):
     assert "拒绝用 --clean 清理" in captured.err
     assert (out / "stale.txt").read_bytes() == b"stale"
     assert not (out / "index.html").exists()
+
+
+def test_marker_write_failure_keeps_existing_output(
+    tmp_path, monkeypatch, capsys
+):
+    wwwroot = make_wwwroot(tmp_path)
+    out = tmp_path / "web-pages"
+    write_file(out / "keep.txt", b"keep")
+    marker = stage_marker(out)
+    marker.write_text("old marker", encoding="utf-8")
+    original_write_text = Path.write_text
+
+    def fail_marker_temp(self, *args, **kwargs):
+        if self.name.startswith(".web-pages.seatflow-stage.tmp-"):
+            raise OSError("simulated marker write failure")
+        return original_write_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", fail_marker_temp)
+
+    assert run_stage(wwwroot, out, "--clean") != 0
+    captured = capsys.readouterr()
+    assert "写入暂存产物失败" in captured.err
+    assert (out / "keep.txt").read_bytes() == b"keep"
+    assert marker.read_text(encoding="utf-8") == "old marker"
+    assert not list(tmp_path.glob(".web-pages.seatflow-stage.tmp-*"))
+    assert not list(tmp_path.glob(".web-pages.staging-*"))
 
 
 def test_stage_writes_owner_marker_outside_output(tmp_path):

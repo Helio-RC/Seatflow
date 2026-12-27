@@ -32,7 +32,11 @@ function makeNavigationResponse({ redirected = false, ok = true } = {}) {
   };
 }
 
-function createHarness({ navResponse, navUrl = ROOT_URL }) {
+function createHarness({
+  navResponse,
+  navUrl = ROOT_URL,
+  scope = `${ORIGIN}/`,
+}) {
   const listeners = new Map();
   const cacheStore = new Map();
   const cache = {
@@ -77,7 +81,7 @@ function createHarness({ navResponse, navUrl = ROOT_URL }) {
   const context = {
     self: {
       location: { origin: ORIGIN, href: `${ORIGIN}/sw.js` },
-      registration: { scope: `${ORIGIN}/` },
+      registration: { scope },
       clients: { claim: async () => {} },
       skipWaiting: async () => {},
       addEventListener(type, callback) {
@@ -137,6 +141,14 @@ test('根路径未重定向导航写入根键 ./', async () => {
   assert.ok(harness.cacheStore.has('./'));
 });
 
+test('根路径的重定向响应也不写入根键', async () => {
+  const harness = createHarness({
+    navResponse: makeNavigationResponse({ redirected: true }),
+  });
+  await simulateNavigation(harness);
+  assert.equal(harness.cacheStore.has('./'), false);
+});
+
 test('/index.html 的 308 重定向不写入根键', async () => {
   const harness = createHarness({
     navResponse: makeNavigationResponse({ redirected: true }),
@@ -153,4 +165,14 @@ test('非根路径的 200 HTML 导航不覆盖根键', async () => {
   });
   await simulateNavigation(harness);
   assert.equal(harness.cacheStore.has('./'), false);
+});
+
+test('子路径部署时以作用域根路径写入根键', async () => {
+  const harness = createHarness({
+    navResponse: makeNavigationResponse(),
+    navUrl: `${ORIGIN}/sub/`,
+    scope: `${ORIGIN}/sub/`,
+  });
+  await simulateNavigation(harness);
+  assert.ok(harness.cacheStore.has('./'));
 });

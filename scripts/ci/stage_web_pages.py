@@ -18,6 +18,7 @@ WASM 在线版改由 Pages 直接托管：Pages 会自动压缩 wasm/js/css，�
 """
 
 import argparse
+import os
 import re
 import shutil
 import sys
@@ -179,22 +180,27 @@ def _stage_files(out: Path, files: dict, clean: bool, skipped: int) -> None:
     _check_output_target(out, clean)
     out.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{out.name}.staging-", dir=out.parent))
+    marker = _stage_marker_path(out)
+    marker_tmp = out.parent / f".{out.name}.seatflow-stage.tmp-{os.getpid()}"
     try:
         for relative in sorted(files):
             target = staging / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(files[relative], target)
+        # 替换前先写临时归属标记，避免旧输出已删、新输出已就位后才发现标记写入失败
+        marker_tmp.write_text(
+            "由 scripts/ci/stage_web_pages.py 创建；--clean 仅清理带此标记的输出目录。\n",
+            encoding="utf-8",
+        )
         # 校验与复制都已成功后才移除旧输出；先 rmtree 再 rename，并非原子交换
         if out.exists():
             # 到这里校验已全部通过；--clean 才允许删除旧的非空目录
             shutil.rmtree(out)
         staging.rename(out)
-        _stage_marker_path(out).write_text(
-            "由 scripts/ci/stage_web_pages.py 创建；--clean 仅清理带此标记的输出目录。\n",
-            encoding="utf-8",
-        )
+        marker_tmp.replace(marker)
     except Exception as error:
         shutil.rmtree(staging, ignore_errors=True)
+        marker_tmp.unlink(missing_ok=True)
         raise StageError(f"写入暂存产物失败: {error}") from error
 
     total_bytes = sum(path.stat().st_size for path in files.values())
