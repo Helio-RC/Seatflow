@@ -2,8 +2,9 @@
 //
 // 目标：安装为独立应用；装过一次之后断网仍能启动（数据本就在 IndexedDB）。
 //
-// 分流原则（与服务端的缓存策略互补：Worker 对内容哈希文件给 immutable，对入口给 no-cache）：
-//   导航            → 网络优先，失败回退缓存的 index.html
+// 分流原则（与 Cloudflare Pages 的响应头策略互补：_headers 对入口给 no-cache，
+// 对 _framework 下带指纹的 wasm/dat 给 immutable）：
+//   导航            → 网络优先，失败回退缓存的根路径 './'（已缓存的最新 index.html）
 //   入口文件        → 网络优先（index.html / dotnet.js 等不带指纹，cache-first 会把人钉在旧版本）
 //   带指纹的 _framework 资源 → 缓存优先（文件名含 10 位内容指纹，同名即同内容）
 //   其它同源静态    → 先回缓存、后台更新
@@ -40,9 +41,9 @@ const VERSION_PROBES = [
 ];
 
 // 预缓存清单：启动页 + 入口脚本 + 图标（体积合计约 0.5 MB）
+// 启动页只列 './'：Pages 把 /index.html 308 重定向到 /，单独再缓存 index.html 只会多存一份重定向结果。
 const SHELL_ASSETS = [
     './',
-    './index.html',
     './app.css',
     './main.js',
     './js/interop.js',
@@ -163,7 +164,7 @@ self.addEventListener('fetch', (event) => {
     }
 });
 
-// 导航：网络优先（始终拿最新的 index.html），断网回退缓存
+// 导航：网络优先（始终拿最新的启动页），断网回退缓存的根路径 './'
 async function handleNavigate(event) {
     const request = event.request;
 
@@ -174,17 +175,21 @@ async function handleNavigate(event) {
         const response = await fetch(request);
         if (response && response.ok) {
             try {
-                const cache = await caches.open(SHELL_CACHE);
-                // 固定以 ./index.html 为键：站内可能带查询串导航，缓存键必须稳定
-                await cache.put('./index.html', response.clone());
+                // 导航到 /index.html 时 Pages 会 308 重定向到 /，redirected 为 true 的响应绝不能写入
+                // 根键 './'；否则根键会被重定向响应独占，离线回退拿到的就不是真正的启动页。
+                if (response.redirected === false) {
+                    const cache = await caches.open(SHELL_CACHE);
+                    // 固定以 './' 为键：导航地址可能带查询串，缓存键必须稳定
+                    await cache.put('./', response.clone());
+                }
             } catch (err) {
-                console.warn('SeatFlow SW: 缓存 index.html 失败', err);
+                console.warn('SeatFlow SW: 缓存启动页失败', err);
             }
             event.waitUntil(syncRuntimeVersion());
         }
         return response;
     } catch (err) {
-        const cached = await caches.match('./index.html', { cacheName: SHELL_CACHE });
+        const cached = await caches.match('./', { cacheName: SHELL_CACHE });
         if (cached) return cached;
         throw err;
     }

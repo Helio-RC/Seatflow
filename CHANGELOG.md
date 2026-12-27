@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### Added
+- **在线版站点加固文件**：新增 `wwwroot/_headers`（全站 `X-Robots-Tag: noindex, nofollow`、`X-Content-Type-Options: nosniff`、`Cache-Control: no-cache`，显式 `application/wasm` 与 `application/manifest+json`，`_framework/*.wasm|dat` 1 年 immutable）、顶层 `404.html`（关闭 Cloudflare Pages 的 SPA 回退，缺失路径/资源返回 404 而非 200 HTML，返回首页指向 `/`）与 `robots.txt`（`Disallow: /`）。三个文件不进入 SW 入口列表，也不在 `SHELL_ASSETS` 预缓存。
+- **Pages 发布脚本与测试**：新增 `scripts/ci/stage_web_pages.py`（跳过 `.br`/`.gz`/`.map`，校验必需文件、20,000 文件 / 25 MiB 上限与 `_framework` 的 10 位内容指纹；先写同级临时目录，校验/复制失败保留旧输出，替换过程并非原子交换）与 `scripts/ci/verify_web_pages.py`（对本次 production 部署 URL 做只读冒烟；根路径在 `--wait-seconds` 内重试 404/5xx/连接错误）。相应测试见 `scripts/tests/test_stage_web_pages.py` 与 `scripts/tests/test_verify_web_pages.py`。
+
+### Changed
+- **在线版（Web/WASM）发布链路迁移到 Cloudflare Pages Direct Upload**：正式版桌面发布成功后，`publish-web.yml` 预检 Pages 项目（必须为 Direct Upload、production branch `main`；`CF_API_BASE` 支持裸域名或 `/client/v4`，工作流归一化）→ 构建 `SeatFlow.Browser` → `stage_web_pages.py` 暂存 → Wrangler Direct Upload 到 `seatflow-online` → 从 `WRANGLER_OUTPUT_FILE_PATH` 指向的 JSONL 读取最后一条 `pages-deploy-detailed`（校验 production/main/项目/commit；不再通过 Pages API 轮询或比较部署 ID，也不再把 `canonical_deployment` 当回滚基线）→ `verify_web_pages.py` 冒烟。**域名尚未切换**：`https://online.seatflow.work` 目前仍由旧 Worker 服务，切换完成后旧链路仅保留 30 天冷备。官网项目 `seatflow-web`、桌面自动更新（`download.seatflow.work` → `oss-proxy` → OSS）与 `installer-proxy` 不变；`workflow_dispatch` 由 gate 限制只允许 `main`，不新增 PR 预览。
+- **移除旧在线版 Worker/OSS/KV 发布链路与凭据**：`online_worktable` Worker + OSS `online_worktable/` + KV `current` 的上传、完整性校验、KV 切换、旧版本清理与 `.br` 校验全部废弃；删除 `scripts/ci/upload_web_oss.py`，`publish-web.yml` 不再执行这些步骤，`.br` 改由 Cloudflare 自动压缩。`CF_PAGES_API_TOKEN` 是 GitHub Environment `PAGES` 的环境级 secret（权限只需 `Cloudflare Pages: Edit`），`CF_ACCOUNT_ID` 仍是仓库级 secret；`PAGES` 环境只允许 `main`，仓库级不含 Pages token；旧 `CF_API_TOKEN` 继续用于 Workers/KV（含迁移冷备），不扩权给 Pages。切换后 30 天内旧 Worker/KV/OSS 对象作为冷备（`CF_WORKER_SCRIPT` 当前为 `oss-proxy,online_worktable,installer-proxy`，期间保留 `online_worktable` 且不再发布新版本），30 天后改为 `oss-proxy,installer-proxy` 并删除旧对象与证书；回滚改为 Dashboard/API 回滚 Pages 生产部署（保留最近 100 个、30 天内），不再有 `--switch-only` 回滚命令。失败提示拆为部署步骤失败与部署成功后解析/冒烟失败两类。
+- **CI 冒烟与固定别名重定向**：Cloudflare Bot 管理会拦住 GitHub Runner 对自定义域的请求（旧冒烟因此全程 403），新冒烟只打本次 production 部署的 `*.pages.dev` 随机 URL；`verify_web_pages.py` 根路径在 `--wait-seconds` 内重试 404/5xx/连接错误，403/429 仅在尚无真实失败项时告警并跳过（已有失败仍非零）。固定别名 Bulk Redirect：Source `seatflow-online.pages.dev` → Target `https://online.seatflow.work`、301，勾选 Preserve query string + Subpath matching + Preserve path suffix，**Include subdomains 必须关闭**（否则 `<short_id>.seatflow-online.pages.dev` 部署 URL 也会被 301，后续 CI 冒烟失败；这是 Pages 官方 Bulk Redirect 指南的例外）；`pages.dev` 不在后端 CORS 允许列表内，不作生产入口。
+- **文档**：`docs/WebDeployment.md` 补充状态口径（域名未切换）、Pages 预检/部署/JSONL 解析、切域 DNS 只读 `100::` 记录清理、Bulk Redirect 精确参数、PWA 人工验收清单与 30 天冷备（含紧急切回）；`.github/docs/RELEASE_FLOW.md` 同步工作流/凭据/脚本说明并注明 `RELEASE.md` 仍为已发布 2.5.1 说明、下次发版同步；`AGENTS.md` 修正 `SHELL_ASSETS` 表述；`scripts/ToolsCollection.md` 同步 stage/verify 语义；`docs/superpowers/specs/2026-12-09-web-pwa-design.md` 末尾加实施期注记。
+
+### Fixed
+- **Cloudflare Pages 下 PWA 离线回退与 `/index.html` 重定向**：Pages 把 `/index.html` 308 重定向到 `/`，SW 原先把导航响应缓存到 `./index.html` 并在离线时回退该键；现导航缓存/回退改用根键 `'./'`，且只在 `response.redirected === false` 时写入，避免把 308 响应存成启动页。`SHELL_ASSETS` 移除 `./index.html`；缓存名 `sf-shell-v1`/`sf-assets-v1`、版本清单探测与指纹资源 cache-first 逻辑不变。
+- **Pages 冒烟在部署未就绪时不再立即失败**：`verify_web_pages.py` 的根路径等待对 404、5xx 与连接错误在 `--wait-seconds` 内轮询重试；403/429 只有在尚无真实失败项时才按 Cloudflare 挑战跳过，挑战前已有失败项仍非零退出。
+
 ## [2.5.1] — 2026-12-13
 
 ### Added

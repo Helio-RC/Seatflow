@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="color-scheme" content="light dark">
+    <title>页面不存在 - SeatFlow</title>
+    <!-- 顶层 404 页：Cloudflare Pages 会以 404 状态返回本页，
+         关闭「未知路径 200 回退 index.html」的 SPA 兜底。本页不引用任何应用资源，
+         保证与运行时、缓存版本无关，断网或部署异常时也能独立显示。 -->
+    <style>
+        :root {
+            --sf-bg: #f2f4f6;
+            --sf-grid: #e3e9f0;
+            --sf-surface: #ffffff;
+            --sf-border: #d9e0e7;
+            --sf-text: #16202b;
+            --sf-text-dim: #46586b;
+            --sf-accent: #3b5bdb;
+            --sf-shadow: 0 8px 24px rgba(22, 32, 43, 0.10);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --sf-bg: #0b1020;
+                --sf-grid: #1a2438;
+                --sf-surface: #121a2e;
+                --sf-border: #22304a;
+                --sf-text: #e7ecf5;
+                --sf-text-dim: #9aa8c0;
+                --sf-accent: #7c93ff;
+                --sf-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            }
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            box-sizing: border-box;
+            color: var(--sf-text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+                "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+            -webkit-font-smoothing: antialiased;
+            background-color: var(--sf-bg);
+            background-image:
+                linear-gradient(var(--sf-grid) 1px, transparent 1px),
+                linear-gradient(90deg, var(--sf-grid) 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+
+        .sf-card {
+            width: 100%;
+            max-width: 420px;
+            padding: 32px 28px;
+            box-sizing: border-box;
+            text-align: center;
+            background: var(--sf-surface);
+            border: 1px solid var(--sf-border);
+            border-radius: 14px;
+            box-shadow: var(--sf-shadow);
+        }
+
+        .sf-code {
+            margin: 0;
+            font-size: 44px;
+            font-weight: 700;
+            line-height: 1.1;
+            letter-spacing: 0.02em;
+        }
+
+        .sf-title {
+            margin: 16px 0 8px;
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .sf-desc {
+            margin: 0 0 4px;
+            font-size: 14px;
+            line-height: 1.6;
+            color: var(--sf-text-dim);
+        }
+
+        .sf-desc-en {
+            margin: 0 0 24px;
+            font-size: 13px;
+            line-height: 1.6;
+            color: var(--sf-text-dim);
+        }
+
+        .sf-home {
+            display: inline-block;
+            padding: 10px 22px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #ffffff;
+            text-decoration: none;
+            background: var(--sf-accent);
+            border-radius: 10px;
+        }
+
+        .sf-home:hover {
+            filter: brightness(1.08);
+        }
+
+        .sf-home:focus-visible {
+            outline: 2px solid var(--sf-accent);
+            outline-offset: 3px;
+        }
+    </style>
+</head>
+
+<body>
+    <main class="sf-card">
+        <p class="sf-code" aria-hidden="true">404</p>
+        <h1 class="sf-title">页面不存在</h1>
+        <p class="sf-desc">你访问的地址可能已失效或输入有误。</p>
+        <p class="sf-desc-en">The page you requested could not be found.</p>
+        <!-- 在线版部署在站点根，首页固定用根路径 '/'：嵌套缺失路径（如 /foo/bar）下 './' 会解析成 /foo/ 仍返回 404 -->
+        <a class="sf-home" href="/">返回首页</a>
+    </main>
+</body>
+
+</html>

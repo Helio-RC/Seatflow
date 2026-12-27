@@ -1,9 +1,11 @@
 # SeatFlow Web 部署（WASM）
 
 SeatFlow 浏览器版基于 Avalonia WebAssembly（`net10.0-browser`），产物为纯静态站点
-（`wwwroot/`），可部署到任意静态托管（Nginx、CDN、GitHub Pages、OSS、S3……）。
+（`wwwroot/`），可部署到任意静态托管（Nginx、CDN、GitHub Pages、Cloudflare Pages、OSS、S3……）。
 
-> **状态**：Web 版已正式部署于 `https://online.seatflow.work`（OSS 版本化目录 + Cloudflare KV 切换 + `online_worktable` Worker 代理）；预发布/手动发布不进入发布流水线。
+> **状态**：在线版迁移目标为 Cloudflare Pages 项目 `seatflow-online`（Direct Upload，生产分支 `main`），
+> **域名尚未切换**：`https://online.seatflow.work` 目前仍由旧 `online_worktable` Worker + OSS `online_worktable/` + KV `current`
+> 服务；切换完成后流量才改由 Pages 承载，旧链路仅保留 30 天冷备（见「切换与冷备」）。预发布/手动发布不进入发布流水线。
 
 ## 构建与发布
 
@@ -24,8 +26,12 @@ cd scripts/build
 > `@(NativeFileReference) ... won't be linked in`），部署后启动即白屏，Console 报
 > `TypeInitialization_Type, SkiaSharp.SKImageInfo`。
 > **产物自检**：`_framework/dotnet.native.*.wasm` 正常约 9 MB（未链接只有约 3 MB）。
-> 外部构建平台（Cloudflare Workers Builds、其他 CI）同样需要先安装该 workload，
+> 外部构建平台（其他 CI）同样需要先安装该 workload，
 > 参考 `.github/workflows/unit-tests.yml`。
+
+在线版发布流水线已迁移到 `.github/workflows/publish-web.yml`：正式版桌面发布成功后构建并部署到
+Cloudflare Pages。域名切换前，新部署只通过本次随机 `*.pages.dev` URL 验证，不改动线上入口。构建仍可能
+产出 `.br` 预压缩副本，但上传前由 `scripts/ci/stage_web_pages.py` 跳过（见「在线版托管」）。
 
 ## 部署要求
 
@@ -37,11 +43,21 @@ cd scripts/build
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   ```
-- **MIME 类型**：`.wasm` → `application/wasm`（大部分现代服务器默认正确）
+- **MIME 类型**：`.wasm` → `application/wasm`（大部分现代服务器默认正确；在线版由
+  `wwwroot/_headers` 显式声明，manifest 为 `application/manifest+json`）
 - **CSP**：若启用 Content-Security-Policy，需允许 `wasm-eval`（或 `unsafe-eval`）
-- **压缩**：发布产物自带 `.br/.gz` 副本（参考 `wwwroot/*.br|*.gz`），CDN/服务器启用
-  Brotli 压缩可使初始下载减 60-70%（当前产物 ≈ 47MB 原始 / ≈ 18MB `.br`）；
-  发布流水线校验 `.br` 产物存在（`publish-web.yml`），缺失即失败
+- **压缩**：`.NET` 发布产物可能自带 `.br/.gz` 副本（参考 `wwwroot/*.br|*.gz`）。**Cloudflare Pages
+  在线版不上传预压缩副本**：暂存时跳过 `.br`/`.gz`/`.map`，由 Cloudflare 自动压缩（含
+  `application/wasm`）。本地静态服务器仍可自行启用 Brotli，初始下载可减 60-70%
+  （当前产物 ≈ 47MB 原始 / ≈ 18MB 压缩后）
+- **Pages 限制**：Direct Upload 单次最多 20,000 个文件、单文件 ≤ 25 MiB；暂存脚本前置校验，
+  超限即失败。`_framework` 下 `.wasm`/`.dat` 必须带 10 位内容指纹（immutable 缓存依赖文件名，
+  由脚本校验）
+- **响应头与 404**：`wwwroot/_headers` 统一 noindex/no-cache 并显式声明 wasm/manifest 的 MIME，
+  `_framework` 下带指纹的 `.wasm`/`.dat` 为 immutable；顶层 `404.html` 关闭 Pages 的 SPA 回退，
+  缺失路径/资源返回 404 而非 200 的 HTML，页内「返回首页」指向 `/`（嵌套缺失路径也回站点根）；
+  `robots.txt` 为 `Disallow: /`。Pages 会把
+  `/index.html` 308 重定向到 `/`
 - **路径**：默认相对路径部署；若部署在子路径，保持 `wwwroot` 目录结构整体上传
 
 ## 启动加载页
@@ -64,58 +80,165 @@ cd scripts/build
 
 ## 在线版托管（online.seatflow.work）
 
+目标架构（域名切换完成后）：
+
 ```
-浏览器 → https://online.seatflow.work（Cloudflare Worker `online_worktable`）
-           ├─ KV ONLINE_KV.current = 当前版本号（isolate 缓存 60s，故障回退上次可用版本）
-           ├─ 回源 OSS 私有桶 seatflow-download 的 online_worktable/<version>/<wwwroot 相对路径>
-           └─ Accept-Encoding: br → 优先取 <key>.br（缺失回退原文件）；Range 请求走原文件
+浏览器 → https://online.seatflow.work（Cloudflare Pages 项目 seatflow-online，Direct Upload）
+           ├─ 生产分支 main；每次正式版发布产生一个 production 部署
+           ├─ 静态文件由 Pages 边缘提供，Cloudflare 自动压缩（含 application/wasm）
+           ├─ 自定义域 online.seatflow.work（切换时在 Dashboard 添加，自动创建代理 CNAME）
+           └─ 固定别名 seatflow-online.pages.dev 在切域验证后由人工 Bulk Redirect 301 到自定义域
 ```
 
-- **发布条件**：仅正式版（`version.json` 不含 `-`）。`release.yml → publish.yml` 成功后，`publish-web.yml` 自动接力构建 `SeatFlow.Browser` 并发布；预发布与手动发布不进入流水线（未发布的 wasm 本地自测）。
-- **上传内容**：`wwwroot` 全部原文件 + `.br`，跳过 `.gz`/`.map`；对象键 `online_worktable/<version>/<相对路径>`（`scripts/ci/upload_web_oss.py`）。
-- **原子切换**：全部对象上传并通过完整性校验（key/大小全量比对）后才写 KV `current`；上传失败不影响线上旧版本。
-- **缓存与索引**：内容哈希文件 `immutable`（1 年），入口文件 `no-cache`；统一 `X-Robots-Tag: noindex` + 合成 `Disallow: /` 的 robots.txt。
-- **保留策略**：发布成功后保留最近 5 个版本目录（`--keep 5`），KV `current` 指向的版本永不删除。
-- **回滚**（秒级，需 CF 凭证）：
+- **架构边界**：只迁移在线 WASM 分发。官网项目 `seatflow-web`（GitHub 集成的 apex 站点）不动；
+  桌面自动更新仍走 `download.seatflow.work` → `oss-proxy` → OSS，`oss-proxy` / `installer-proxy`
+  与桌面分发不改。切换完成后在线版不再经过 Worker、KV 或 OSS；切换前线上仍由旧链路服务。
+- **发布条件**：仅正式版（`version.json` 不含 `-`）。`release.yml → publish.yml` 成功后，
+  `publish-web.yml` 自动接力；保留稳定版门禁与 `workflow_dispatch` 手动补发/重试，
+  `workflow_dispatch` 由 gate 限制只允许 `main`，不新增 PR 预览部署。
+- **凭据**：专用 `CF_PAGES_API_TOKEN` 是 GitHub Environment `PAGES` 的**环境级** secret
+  （权限只需 `Cloudflare Pages: Edit`）；`CF_ACCOUNT_ID` 仍是**仓库级** secret（仓库级不含 Pages token）。
+  `PAGES` 环境仅允许 `main`，`workflow_dispatch` 也只允许 `main`。若把 Pages token 放到仓库级
+  也能运行，但会失去 `PAGES` 环境的分支保护（main-only 保护主要作用于环境级 secret）。
+  旧的 `CF_API_TOKEN` 仍用于 Workers/KV（含迁移冷备），**不扩权给 Pages**，Pages 部署不使用旧 token。
+- **构建与暂存**：`publish-web.yml` 构建 `SeatFlow.Browser`（必须 `wasm-tools`，否则原生库不链接、
+  部署白屏），再用 `scripts/ci/stage_web_pages.py` 把 `web-out/wwwroot` 暂存到 `web-pages`：
+  跳过 `.br`/`.gz`/`.map`，校验 20,000 文件与 25 MiB 单文件上限、必需文件（`index.html`、`sw.js`、
+  `manifest.webmanifest`、`404.html`、`robots.txt`、`_headers`、`_framework/dotnet.js`）以及
+  `_framework` 下 `.wasm`/`.dat` 的 10 位内容指纹。构建仍可能生成 `.br`，但不上传。
+- **项目预检**：工作流通过 Cloudflare API 校验 Pages 项目 `seatflow-online` 存在、为
+  **Direct Upload**（非 GitHub 集成项目，`source` 为空）、生产分支为 `main`，不满足即失败。
+  支持 `vars.CF_API_BASE`（裸域名或带 `/client/v4` 的完整基址，工作流会归一化）。
+- **部署**（Node 24，Wrangler Direct Upload）：设置
+  `WRANGLER_OUTPUT_FILE_PATH=/tmp/seatflow-pages-deploy.jsonl` 后执行
 
   ```bash
-  CF_ACCOUNT_ID=... CF_API_TOKEN=... \
-  python3 scripts/ci/upload_web_oss.py --version <旧版本号> --switch-only
+  npx --yes wrangler@4.177.0 pages deploy web-pages \
+    --project-name seatflow-online --branch main \
+    --commit-dirty=true --commit-hash "$COMMIT_SHA"
   ```
 
-- **生效延迟**：KV 最终一致 + Worker isolate 缓存 60s，全局切换通常 < 2 分钟。
+  部署后的步骤从该 JSONL 的最后一条 `pages-deploy-detailed` 记录读取 `url`/`deployment_id`，
+  校验 `environment=production`、`production_branch=main`、`pages_project=seatflow-online`，
+  记录带 `commit_hash` 时还要与本次 CI commit 一致。**不再通过 Pages API 轮询或比较部署 ID**，
+  也不再把 `canonical_deployment` 当回滚基线（避免回滚后误认旧部署）。
+- **冒烟**：用上一步解析出的本次 **production** 部署随机 URL
+  （`<id>.seatflow-online.pages.dev`）调用
+  `scripts/ci/verify_web_pages.py --base-url "$DEPLOYMENT_URL" --build-dir web-pages`，
+  检查 `/`、`/sw.js`、`/_framework/dotnet.js`、manifest、wasm 的 MIME 与压缩、缺失路径 404、
+  `.br` 404、robots，以及 no-cache / immutable / noindex 等响应头。根路径在
+  `--wait-seconds`（默认 90s）内对 404 / 5xx / 连接错误重试；403/429 仅在**尚无真实失败项**时
+  视为 Cloudflare 对 runner 的挑战、告警并跳过（退出 0），挑战前已有失败项时仍判失败。
+  **不走自定义域**：
+  Cloudflare Bot 管理曾让 GitHub Runner 的请求返回 403；也不用固定别名 `seatflow-online.pages.dev`，
+  它在切域验证后会由人工配置账户级 Bulk Redirect（精确参数见「切换与冷备」），且 `pages.dev`
+  不在后端 CORS 允许列表内，不能作为生产入口。
+- **缓存、索引与 404**：`_headers` 对全站设 noindex/nosniff/no-cache，对 `/*.wasm` 显式声明
+  `application/wasm`、对 manifest 声明 `application/manifest+json`、对 `_framework/*.wasm|dat`
+  设 1 年 immutable；`robots.txt` 为 `Disallow: /` 并与 `X-Robots-Tag` 双重防收录。顶层
+  `404.html` 关闭 Pages 的 SPA 回退，缺失资源返回 404（避免 200 HTML 污染 SW 的版本探测），
+  页内「返回首页」指向 `/`（嵌套缺失路径也回站点根）。
+  Pages 会把 `/index.html` 308 重定向到 `/`。
+- **回滚**：在 Cloudflare Dashboard / API 回滚 Pages 生产部署（保留最近 100 个、30 天内）。
+  工作流不会自动回滚；失败提示分为「部署步骤失败」（线上通常仍是上一版，除非 Wrangler 已创建新部署）
+  与「部署成功后解析/冒烟失败」（生产可能已是本次新版，需立即回滚）两类。
+  旧 OSS/KV 发布路径已删除，不再提供 `--switch-only` 回滚命令。
 - **发布排障**：
 
   | 现象 | 原因 |
   |------|------|
   | 部署后白屏 / `SkiaSharp.SKImageInfo` | 构建缺少 wasm-tools（`dotnet.native.*.wasm` < 5MB，workflow 已前置校验） |
-  | `/` 返回 503 | KV `current` 未写 / 写入失败 |
-  | 500 `Missing OSS credentials` | Worker secrets 未下发（`worker-secret-sync` 未覆盖该 Worker） |
-  | 切换后仍是旧版 | KV 传播中，等待约 2 分钟后重试 |
-  | `.wasm` 返回 `application/octet-stream` | 请求未经过 Worker（检查 `X-Served-By`） |
+  | `.wasm` 返回 `application/octet-stream` | `_headers` 未部署/未生效（应显式 `application/wasm`） |
+  | 缺失路径返回 200 HTML 而不是 404 | 顶层 `404.html` 缺失或被覆盖，Pages 的 SPA 回退重新生效 |
+  | `/index.html` 返回 308 | Pages 的正常行为：入口应访问 `/`；SW 的导航回退已改用根键 `./` |
+  | 部署后仍显示旧版 | 检查 `--branch main` 是否落在生产部署、自定义域是否指向该 Pages 项目；再清 SW 缓存 |
+  | 预检失败：项目不是 Direct Upload | Pages 项目必须为 Direct Upload（`source` 为空），不能是 GitHub 集成项目 |
+  | 预检失败：production branch 非 `main` | 用 Cloudflare API PATCH 把 Direct Upload 项目的 `production_branch` 改为 `main`（Dashboard 不提供该设置）；`PAGES` 环境与 `workflow_dispatch` 也只允许 `main` |
+  | 部署 URL 解析失败 | 查看 Wrangler JSONL 是否含 `pages-deploy-detailed`，且记录为 `production` / `main` / `seatflow-online`；带 `commit_hash` 时必须等于本次 CI commit |
+  | 冒烟请求返回 403/429 | Cloudflare Bot 管理对 runner 的挑战；必须用本次随机部署 URL、不要用自定义域；脚本仅在尚无真实失败项时告警并跳过，已有失败项仍非零 |
+  | 部署失败（文件数/单文件超限） | `stage_web_pages.py` 前置校验拦截：Pages 上限 20,000 文件 / 25 MiB |
+
+## 切换与冷备（人工）
+
+迁移只切换在线 WASM 分发；**当前 DNS 尚未切换**，`online.seatflow.work` 仍由旧 Worker 服务。
+域名与后端 CORS 均不变（origin 未变，后端已经允许；`pages.dev` 不在 CORS 允许列表内，
+只用于部署验证/回滚，不作生产入口）。不要改 `api.seatflow.work`、`download.seatflow.work` 等 DNS。
+
+1. 先创建 Cloudflare Pages 项目 `seatflow-online`（Direct Upload，生产分支 `main`），
+   用 `workflow_dispatch`（仅限 `main`）或一次正式版发布部署，确认项目预检、构建、随机
+   `*.pages.dev` URL 与 `verify_web_pages.py` 冒烟全部通过。
+2. 验证后暂停正式版发布，准备切换域名。
+3. **自定义域与 DNS**：在 Dashboard 移除旧 Worker `online_worktable` 的 `online.seatflow.work`
+   自定义域。随后检查 `online.seatflow.work` 的 DNS：若发现只读 AAAA `100::` 记录
+   （带 `origin_worker_id` 标记的 Worker 路由记录）残留，需清理——它是只读/孤儿记录，会阻塞
+   Pages 为同一主机名添加自定义域；无法在普通 DNS 编辑中删除时需走 Cloudflare Support。
+   确认无残留后，在 Pages 项目 `seatflow-online` 的 Custom domains 中添加
+   `online.seatflow.work`，等待 Dashboard 自动创建的代理 CNAME 与证书变为 active。
+4. **固定别名 Bulk Redirect（精确参数）**：切域验证通过后（见下方 PWA 人工验收清单），为固定别名
+   `seatflow-online.pages.dev` 创建账户级 Bulk Redirect：
+   - Source：`seatflow-online.pages.dev`
+   - Target：`https://online.seatflow.work`
+   - Status code：`301`
+   - 勾选 **Preserve query string**、**Subpath matching**、**Preserve path suffix**
+   - **Include subdomains 必须关闭**：否则 `<short_id>.seatflow-online.pages.dev` 这类本次部署
+     URL 也会被 301 到自定义域，后续 CI 冒烟（只打本次随机部署 URL）会失败。这是对 Cloudflare
+     Pages 官方 Bulk Redirect 指南的例外（指南中的 Include subdomains 在此必须保持关闭）。
+5. **冷备与公开入口检查**：
+   - 切换后 30 天内保留旧 `online_worktable` Worker、KV namespace 与 OSS `online_worktable/`
+     对象；期间 `worker-secret-sync` 的 `CF_WORKER_SCRIPT` 仍包含 `online_worktable`
+     （当前为 `oss-proxy,online_worktable,installer-proxy`），但不再发布新版本。
+   - 切域前复核旧 Worker 的 `workers.dev` 与 previews 均已关闭（当前已通过只读 API 确认，
+     操作前再核对一次并记录）；移除自定义域后即无公开入口。
+   - 冷备期紧急切回（仅限 30 天内、旧 Worker/KV/OSS 尚未删除时）：在 Dashboard 移除 Pages 的
+     `online.seatflow.work` 自定义域 → 把该自定义域挂回旧 `online_worktable` Worker →
+     等待证书/路由恢复（必要时重新签发）→ 确认旧 KV namespace 仍指向最后可用版本、OSS
+     `online_worktable/` 前缀与 Worker 的 OSS 密钥同步仍在（`CF_WORKER_SCRIPT` 含
+     `online_worktable`）。同一主机名一次只应挂在一个项目上，切回前确认 Pages 已无该自定义域。
+   - 30 天后清理：把 `CF_WORKER_SCRIPT` 改为 `oss-proxy,installer-proxy`（保留 `installer-proxy`，
+     不是只留 `oss-proxy`），然后删除旧 Worker、KV、OSS `online_worktable/` 对象与遗留证书。
+     超过冷备期后旧链路不可用，只能依赖 Pages 内部回滚（保留最近 100 个、30 天内）。
+
+### PWA 人工验收清单（切域后、旧 Worker 仍在冷备期内）
+
+- [ ] 干净浏览器（新 profile / 无痕窗口）在线打开 `https://online.seatflow.work` 一次，确认应用正常启动；DevTools → Application：Service Workers 为 activated、Manifest 可解析，图标 192 / 512 / maskable-512 / apple-touch-180 均 200。
+- [ ] 安装 PWA 并从独立窗口启动，确认 `display: standalone` 与 `start_url` / `scope` 生效。
+- [ ] 断网启动：装好且在线启动过一次后切到 Offline（或断网）再打开，能进入主界面；`sf-shell-v1` 的根键 `'./'` 内容是真正的启动页（不是 308 或 404 响应）。
+- [ ] 旧 Worker 下发 SW 的升级路径：用切换前访问过旧站、仍缓存旧 `sw.js` 的浏览器 profile 打开自定义域，DevTools → Application → Service Workers 点击 Update（或等一次导航触发检查）；确认新 `sw.js` 接管后导航回退键为 `'./'`，旧的 `./index.html` 条目即使仍在缓存也不再被读取。
+- [ ] `/index.html` 308：地址栏访问 `/index.html` 被 308 到 `/`；该重定向响应不会被写进根键缓存，离线回退仍是启动页。
+- [ ] 缺失路径 404：访问不存在的路径（如 `/__missing__`）与缺失资源（如 `/_framework/dotnet.js.br`）返回 404（不是 200 HTML）；404 页「返回首页」指向 `/`，嵌套缺失路径也回站点根。
+- [ ] 自定义域上的 API / CORS：在线启动计数等后端请求以 `online.seatflow.work` origin 正常工作（后端已允许该 origin），不依赖 `pages.dev`。
+- [ ] 新部署后的 SW 版本清理：下一次正式版部署后，刷新站点并再导航一次，确认版本摘要变化触发 `sf-assets-v1` 清理并能重新拉取新指纹资源；缓存名仍为 `sf-shell-v1` / `sf-assets-v1`。
 
 ## PWA 与离线缓存
 
 Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后以独立窗口（`display: standalone`）运行，
 **在线访问过一次之后断网仍能启动**（数据本就在 IndexedDB 里，不依赖网络）。
+切域后的完整人工验收步骤见「切换与冷备」的 **PWA 人工验收清单**。
 
 | 文件 | 作用 |
 |---|---|
 | `wwwroot/manifest.webmanifest` | 名称、图标、`display: standalone`、`start_url`/`scope` = `./`（相对路径，子路径部署同样成立） |
-| `wwwroot/sw.js` | Service Worker，作用域 = 脚本所在目录 |
+| `wwwroot/sw.js` | Service Worker，作用域 = 脚本所在目录；导航回退使用根键 `./` |
 | `wwwroot/icons/*.png` | 192 / 512 / maskable-512 / apple-touch-180（由 `Assets/SF_icon_mini_background.png` 派生） |
 | `main.js` | `window.load` 后注册 `./sw.js`；启动后把本次实际加载过的资源 `postMessage` 给 SW 预热缓存；注册/预热失败只 warn，不影响启动 |
 | `index.html` | 15s 兜底：一直没有进度回调（模块或运行时资源加载失败）时把加载页切到错误态，避免永远停在 0% |
+| `wwwroot/_headers`、`404.html`、`robots.txt` | Pages 响应头、关闭 SPA 回退的 404 页与 `Disallow: /`（见「部署要求」）；**不进入 SW 入口列表**，也不在 `SHELL_ASSETS` 预缓存 |
 
 请求分流（只处理同源 GET，跨源与 Range 请求完全放行）：
 
 | 请求 | 策略 |
 |---|---|
-| 导航（`mode === 'navigate'`） | network-first，失败回退缓存的 `index.html` |
+| 导航（`mode === 'navigate'`） | network-first，失败回退缓存的根键 `./`（最新启动页）；只缓存未重定向的导航响应 |
 | 入口：`index.html`、`app.css`、`main.js`、`manifest.webmanifest`、`sw.js`、`_framework/dotnet.js`（**版本清单内嵌于此**）、`_framework/dotnet.boot.js`、`_framework/blazor.boot.json` | network-first（这些不带内容指纹，cache-first 会把用户钉在旧运行时） |
 | 带指纹资源：文件名匹配 `\.[a-z0-9]{10}\.(wasm\|js\|dat)$` | cache-first（同名即同内容）。**卫星资源也带指纹**（`_framework/en-US/…resources.xxx.wasm`），因此同样 cache-first；`ENTRY_DIR_MARKERS`（`_framework/en-US/`、`_content/`）只是「某天不再带指纹」时的兜底 |
 | `_content/Avalonia.Browser/*.js` | network-first（无指纹） |
 | 其它同源静态（图标、字体等） | 先回缓存、后台更新 |
+
+> **Pages 的 `/index.html` 重定向**：Cloudflare Pages 会把 `/index.html` 308 重定向到 `/`。
+> 导航回退因此改用根键 `'./'`，且只在 `response.redirected === false` 时写入缓存——否则
+> 重定向响应会占住根键，离线回退拿到的不是真正的启动页。`SHELL_ASSETS` 的**启动页条目**只保留
+> `'./'`，不再列 `'./index.html'`（其余入口脚本、图标仍保留）；入口匹配仍保留 `/index.html`
+> （访问该路径时走网络并由 Pages 重定向）。
 
 > **为什么要「页面回填」**：Service Worker 只能拦截它接管之后的请求。`_framework/dotnet.js`
 > 被 `main.js` 静态 `import`，连同首批运行时资源都在注册/接管之前就已下载完，光靠 install
@@ -131,15 +254,16 @@ Web 版是一个可安装的 PWA：浏览器地址栏/菜单点「安装」后�
 > 产物中**没有** `blazor.boot.json`）。`sw.js` 的 `VERSION_PROBES` 依次尝试
 > `dotnet.js` → `dotnet.boot.js` → `blazor.boot.json`，取第一个可用的，兼顾其它发布布局。
 >
-> **探测会排除 HTML 兜底页**：CDN/Worker/SPA 常把「未知路径」回成 200 的 HTML 页，若拿它算摘要，
+> **探测会排除 HTML 兜底页**：CDN/静态托管/SPA 常把「未知路径」回成 200 的 HTML 页，若拿它算摘要，
 > 版本信号会失真（内容恒定 ⇒ 新版本永不清理；内容变动 ⇒ 误清缓存）。因此 `fetchVersionDescriptor`
 > 校验 `content-type`（`text/html` / `application/xhtml+xml` 直接跳过），再按首字节兜底
 > （去掉 BOM 与前导空白后是 `<` 即视为 HTML），并拒绝 0 字节或 >8 MB 的异常响应。
-> 被跳过时只 warn 一次（`descriptorWarned`），不会刷屏。
+> 被跳过时只 warn 一次（`descriptorWarned`），不会刷屏。Pages 上顶层 `404.html` 已让未知路径
+> 返回 404，探测逻辑仍保留作为其它托管布局的兜底。
 
 更新是静默的（`skipWaiting` + 立即接管），不打断当前会话，用户下次打开即新版本。
 Service Worker 自身与 manifest 必须可重校验：`/sw.js`、`/manifest.webmanifest` 的响应头应为
-`Cache-Control: no-cache`（浏览器对 SW 脚本自身有 24h 上限兜底，但仍会明显滞后），可用
+`Cache-Control: no-cache`（`_headers` 已对全站设置；浏览器对 SW 脚本自身有 24h 上限兜底，但仍会明显滞后），可用
 `curl -I https://online.seatflow.work/sw.js | grep -i cache-control` 核对。
 
 > **Avalonia 自带 SW 已显式关闭**：`StartBrowserAppAsync("out", new BrowserPlatformOptions { RegisterAvaloniaServiceWorker = false })`。
@@ -151,9 +275,11 @@ Service Worker 自身与 manifest 必须可重校验：`/sw.js`、`/manifest.web
 
 | 现象 | 先查什么 |
 |---|---|
-| 装不上 / 无安装入口 | manifest 是否可解析（DevTools → Application → Manifest）；三个图标是否 200；页面是否 HTTPS |
+| 装不上 / 无安装入口 | manifest 是否可解析（DevTools → Application → Manifest）；四个图标（192 / 512 / maskable-512 / apple-touch-180）是否 200；页面是否 HTTPS |
 | 更新后仍是旧版 | `_framework/dotnet.js` 是否被中间层缓存（应为 no-cache）；DevTools → Application → Service Workers 点 Update |
 | 离线白屏 | Application → Cache Storage 是否只剩 shell（说明资产没缓存成功）；Network 面板看 `_framework/**` 是否 `(ServiceWorker)`；Console 看预热是否报错 |
+| 离线回退到 404/重定向页 | `sf-shell-v1` 的根键 `./` 内容是否为真正的启动页（而非 308 响应/404 页）；清掉旧 SW 后在线访问一次重建缓存 |
+| 地址栏访问 `/index.html` 被跳转 | Pages 把 `/index.html` 308 到 `/`，属正常行为；入口统一使用 `/` |
 | 保存/下载异常 | SW 是否拦截了不该拦的请求（跨源、Range 必须放行）；`avalonia-sw.js` 是否被意外注册 |
 
 ## 平台差异（Web vs 桌面）

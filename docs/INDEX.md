@@ -9,7 +9,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 ├── CHANGELOG.md               ← 版本变更记录
 ├── CONTRIBUTING.md            ← 开发环境、编码约定、添加功能流程
 ├── AGENTS.md                  ← AI 编码代理指南（唯一来源；含文件版本/迁移/JSON 约定）
-├── .github/docs/RELEASE_FLOW.md ← CI/发布流水线说明（release/publish/web、delta 链、缓存、Secrets）
+├── .github/docs/RELEASE_FLOW.md ← CI/发布流水线说明（release/publish/publish-web（Pages）、delta 链、缓存、Secrets）
 ├── scripts/
 │   ├── i18n.py                ← i18n 资源管理脚本
 │   ├── ToolsCollection.md                ← 脚本完整文档（i18n / version / ui-inspect / ci）
@@ -25,7 +25,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 │   ├── UI_REFACTOR.md         ← UI 重构记录（M0–M6：诊断基线、IA/技术决策、性能复测、遗留）
 │   ├── SEATSETS_FORMAT.md     ← .seatsets 数据包格式规范（导出/导入/校验）
 │   ├── StrategyDataResilience.md ← 策略数据持久化与容错分析
-│   ├── WebDeployment.md       ← Web/WASM 部署指南（在线版托管、平台差异、JS 桥、已知限制）
+│   ├── WebDeployment.md       ← Web/WASM 部署指南（Pages 在线版发布、切换/冷备、PWA、平台差异、JS 桥、已知限制）
 │   └── adr/
 │       ├── ADR-001-avalonia-ui-framework.md        ← 选择 Avalonia UI 的决策
 │       ├── ADR-002-mvvm-framework.md               ← 选择 CommunityToolkit.Mvvm 的决策
@@ -104,7 +104,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 - **关联文档**: ARCHITECTURE.md（引用 ADR）
 
 ### .github/docs/RELEASE_FLOW.md
-- **覆盖**: GitHub Actions 发布流水线（release / publish / publish-web / worker-secret-sync）、delta 链与缓存策略、所需 Secrets/Vars、scripts/ci 脚本
+- **覆盖**: GitHub Actions 发布流水线（release / publish / publish-web（Cloudflare Pages Direct Upload）/ worker-secret-sync）、Pages 预检/部署/冒烟、在线版切换与冷备、delta 链与缓存策略、所需 Secrets/Vars、scripts/ci 脚本
 - **何时更新**: 工作流结构、触发条件、发布步骤、delta/缓存策略、secrets/vars 变更
 - **关联文档**: AGENTS.md（脚本工具）、scripts/ToolsCollection.md、docs/adr/ADR-010
 
@@ -129,7 +129,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 - **关联文档**: AGENTS.md（Behaviors 节）、SeatingArrangementView.axaml.cs
 
 ### docs/WebDeployment.md
-- **覆盖**: Web/WASM 浏览器版构建与部署、在线版托管（OSS 版本目录 + KV 切换 + Worker）、平台差异、JS 互操作桥、已知限制与排障
+- **覆盖**: Web/WASM 浏览器版构建与部署、在线版 Pages 发布、切换与冷备（含 PWA 人工验收与冷备期紧急切回）、响应头/404/重定向、PWA 与离线缓存、平台差异、JS 互操作桥、已知限制与排障
 - **何时更新**: 双壳结构、存储抽象、浏览器平台实现、在线版发布流程或部署要求变更
 - **关联文档**: ARCHITECTURE.md（6.4 双壳架构）、AGENTS.md（Web/WASM 双壳）
 
@@ -160,6 +160,7 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 | 修改构建/测试流程 | AGENTS.md、CONTRIBUTING.md、README.md |
 | 修改 Web/WASM 双壳、存储抽象或浏览器平台实现 | docs/WebDeployment.md、ARCHITECTURE.md（6.4 节）、AGENTS.md（Web/WASM 双壳）、README.md |
 | 修改 Web 端 PWA（manifest / sw.js / 图标 / 离线缓存） | docs/WebDeployment.md（「PWA 与离线缓存」）、AGENTS.md（双壳段 PWA 摘要）、CHANGELOG.md |
+| 修改在线版发布/托管（Pages 部署、响应头、自定义域、切换/冷备、PWA 人工验收） | docs/WebDeployment.md、.github/docs/RELEASE_FLOW.md、AGENTS.md（PWA 摘要）、CHANGELOG.md |
 | 修改页面生命周期/横切服务/外壳 IA（M0–M6 重构） | docs/UI_REFACTOR.md、ADR-014、AGENTS.md、Design_Spec.md |
 | 修改响应式断点/手机档布局/外壳导航（M7） | ADR-015、docs/UI_REFACTOR.md、docs/presentation/Design_Spec.md、AGENTS.md、docs/WebDeployment.md（Web 行为） |
 | 推进开发阶段 | README.md（状态表）、Phases.md |
