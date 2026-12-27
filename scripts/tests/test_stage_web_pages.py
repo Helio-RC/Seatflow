@@ -55,6 +55,10 @@ def staged_files(out: Path) -> dict:
     }
 
 
+def stage_marker(out: Path) -> Path:
+    return out.parent / f".{out.name}.seatflow-stage"
+
+
 def test_skips_compressed_and_map_suffixes_case_insensitively(tmp_path, capsys):
     wwwroot = make_wwwroot(tmp_path)
     write_file(wwwroot / "index.html.br", b"br")
@@ -197,10 +201,54 @@ def test_non_empty_out_with_clean_succeeds(tmp_path):
     wwwroot = make_wwwroot(tmp_path)
     out = tmp_path / "web-pages"
     write_file(out / "stale.txt", b"stale")
+    stage_marker(out).write_text("marker", encoding="utf-8")
 
     assert run_stage(wwwroot, out, "--clean") == 0
     assert not (out / "stale.txt").exists()
     assert (out / "index.html").exists()
+
+
+def test_non_empty_out_with_clean_requires_owner_marker(tmp_path, capsys):
+    wwwroot = make_wwwroot(tmp_path)
+    out = tmp_path / "web-pages"
+    write_file(out / "stale.txt", b"stale")
+
+    assert run_stage(wwwroot, out, "--clean") != 0
+    captured = capsys.readouterr()
+    assert "归属标记" in captured.err
+    assert "拒绝用 --clean 清理" in captured.err
+    assert (out / "stale.txt").read_bytes() == b"stale"
+    assert not (out / "index.html").exists()
+
+
+def test_stage_writes_owner_marker_outside_output(tmp_path):
+    wwwroot = make_wwwroot(tmp_path)
+    out = tmp_path / "web-pages"
+
+    assert run_stage(wwwroot, out) == 0
+
+    marker = stage_marker(out)
+    assert marker.is_file()
+    assert "stage_web_pages.py" in marker.read_text(encoding="utf-8")
+    assert not (out / marker.name).exists()
+    assert list(out.rglob("*.seatflow-stage")) == []
+
+
+def test_oserror_is_reported_without_traceback(
+    tmp_path, monkeypatch, capsys
+):
+    wwwroot = make_wwwroot(tmp_path)
+    out = tmp_path / "web-pages"
+
+    def fail_collect(path):
+        raise OSError("simulated IO failure")
+
+    monkeypatch.setattr(stage_web_pages, "collect_source_files", fail_collect)
+
+    assert run_stage(wwwroot, out) == 1
+    captured = capsys.readouterr()
+    assert "暂存失败" in captured.err
+    assert "simulated IO failure" in captured.err
 
 
 def test_dangerous_output_paths_rejected(tmp_path, monkeypatch, capsys):

@@ -1,0 +1,12 @@
+{
+  "name": "seatflow-pages-deploy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "锁定 Cloudflare Pages Direct Upload 发布使用的 Wrangler CLI",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "wrangler": "4.177.0"
+  }
+}

@@ -1,0 +1,47 @@
+name: ScriptsTests
+
+on:
+  push:
+    paths:
+      - 'scripts/**'
+      - 'src/SeatFlow.Browser/wwwroot/sw.js'
+      - '.github/workflows/scripts-tests.yml'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - 'src/SeatFlow.Browser/wwwroot/sw.js'
+      - '.github/workflows/scripts-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scripts-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: python3 -m pip install --quiet pytest
+
+      - name: Run script tests
+        run: |
+          set -euo pipefail
+          cd scripts
+          python3 -m pytest tests/ -v
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Run Service Worker navigation tests
+        run: node --test scripts/tests/test_sw_navigation_cache.mjs

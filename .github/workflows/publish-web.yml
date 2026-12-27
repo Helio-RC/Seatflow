@@ -5,7 +5,8 @@ name: Publish SeatFlow Web
 # 发布方式：Cloudflare Pages Direct Upload（项目 seatflow-online，production branch 必须为 main），
 # 目标地址 https://online.seatflow.work；GitHub Environment `PAGES` 提供
 # CF_PAGES_API_TOKEN（Cloudflare Pages: Edit），CF_ACCOUNT_ID 为仓库级 secret。
-# Pages 自动压缩静态资源，发布目录不包含 .br/.gz/.map。
+# Pages 自动压缩静态资源（.dat 在 _headers 中声明为 application/wasm 以命中压缩白名单），
+# 发布目录不包含 .br/.gz/.map。
 on:
   workflow_run:
     workflows: ['Publish SeatFlow']
@@ -24,9 +25,9 @@ concurrency: publish-web-${{ github.ref }}
 jobs:
   # ──────────────────────────────────────────────
   # Job 0: 版本门禁（轻量）
-  #   仅当上游 publish.yml 是「push 触发的自动链路」成功运行时才放行；
-  #   手动 publish 运行的 job 会被跳过（conclusion 不是 success），
-  #   预发布版本（含 "-"）在此被拦截。
+  #   仅当上游 publish.yml 是 push 触发的正式版自动链路成功运行时才放行；
+  #   手动 publish.yml 运行（event=workflow_dispatch）在此被拦，上游 job 被跳过时
+  #   conclusion=skipped 也不放行；预发布版本（含 "-"）由 Resolve version 拦截。
   # ──────────────────────────────────────────────
   gate:
     if: >-
@@ -63,7 +64,7 @@ jobs:
 
   # ──────────────────────────────────────────────
   # Job 1: 构建并发布在线版
-  #   WASM 构建 → 产物校验 → Cloudflare Pages Direct Upload → 线上冒烟
+  #   预检 Pages 项目 → WASM 构建 → 产物校验 → Cloudflare Pages Direct Upload → 线上冒烟
   # ──────────────────────────────────────────────
   deploy-web:
     needs: gate
@@ -71,6 +72,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: PAGES
     timeout-minutes: 40
+    env:
+      PAGES_PROJECT: seatflow-online
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      WRANGLER_OUTPUT_FILE_PATH: /tmp/seatflow-pages-deploy.jsonl
+      WRANGLER_BIN: scripts/ci/pages-deploy/node_modules/.bin/wrangler
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,6 +85,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+
+      # 预检前置：项目不存在/类型不符/凭据缺失时在构建前失败，避免浪费一次完整 WASM 构建。
+      - name: Verify Cloudflare Pages project
+        id: pages_project
+        shell: bash
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_PAGES_API_TOKEN: ${{ secrets.CF_PAGES_API_TOKEN }}
+          CF_API_BASE: ${{ vars.CF_API_BASE }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/verify_pages_project.py --project "$PAGES_PROJECT"
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -122,108 +140,16 @@ jobs:
           echo "dotnet.native wasm candidates: ${#NATIVES[@]}; selected: $NATIVE ($SIZE bytes)"
           [ "$SIZE" -gt 5000000 ] || { echo "✗ 原生库未链接（dotnet.native < 5MB）"; exit 1; }
 
-      # wrangler 4.177.0 的 Node 引擎要求 >= 22.19
+      # wrangler 4.177.0 的 Node 引擎要求 >= 22.19；用 package-lock 固定安装内容与完整性。
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
 
-      - name: Verify Cloudflare Pages project
+      - name: Install Wrangler from lockfile
         shell: bash
-        env:
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_PAGES_API_TOKEN: ${{ secrets.CF_PAGES_API_TOKEN }}
-          CF_API_BASE: ${{ vars.CF_API_BASE }}
-          PAGES_PROJECT: seatflow-online
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-          import urllib.error
-          import urllib.request
-
-          missing = [
-              name
-              for name in ("CF_ACCOUNT_ID", "CF_PAGES_API_TOKEN")
-              if not os.environ.get(name)
-          ]
-          if missing:
-              print(
-                  f"✗ 缺少 Secret：{', '.join(missing)}"
-                  "（请在 GitHub Environment PAGES 配置 CF_PAGES_API_TOKEN，"
-                  "并确认仓库级 CF_ACCOUNT_ID 存在）"
-              )
-              sys.exit(1)
-
-          account_id = os.environ["CF_ACCOUNT_ID"]
-          token = os.environ["CF_PAGES_API_TOKEN"]
-          project = os.environ["PAGES_PROJECT"]
-          api_base = (os.environ.get("CF_API_BASE") or "https://api.cloudflare.com/client/v4").rstrip("/")
-          if not api_base.endswith("/client/v4"):
-              api_base += "/client/v4"
-          url = f"{api_base}/accounts/{account_id}/pages/projects/{project}"
-          request = urllib.request.Request(
-              url,
-              headers={
-                  "Authorization": f"Bearer {token}",
-                  "Content-Type": "application/json",
-              },
-          )
-
-          try:
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  body = json.load(response)
-          except urllib.error.HTTPError as exc:
-              if exc.code == 404:
-                  print(f"✗ Cloudflare Pages 项目 {project} 不存在。")
-                  print(
-                      f"  请先在 Cloudflare Dashboard 创建 Pages 项目 {project}（Direct Upload）。"
-                  )
-              else:
-                  detail = ""
-                  try:
-                      payload = json.loads(exc.read().decode("utf-8"))
-                      detail = json.dumps(payload.get("errors", payload), ensure_ascii=False)
-                  except Exception:
-                      detail = ""
-                  print(f"✗ 查询 Pages 项目 {project} 失败：HTTP {exc.code} {detail}".rstrip())
-              sys.exit(1)
-          except Exception as exc:
-              print(f"✗ 查询 Pages 项目 {project} 失败：{exc}")
-              sys.exit(1)
-
-          if not body.get("success"):
-              print(
-                  f"✗ 查询 Pages 项目 {project} 失败："
-                  f"{json.dumps(body.get('errors', []), ensure_ascii=False)}"
-              )
-              sys.exit(1)
-
-          result = body.get("result") or {}
-          production_branch = result.get("production_branch")
-          if production_branch != "main":
-              print(
-                  f"✗ Cloudflare Pages 项目 {project} 的 production branch 为 "
-                  f"{production_branch!r}，必须为 'main'。"
-              )
-              print(
-                  "  Direct Upload 项目请用 Cloudflare API PATCH "
-                  f"/accounts/{account_id}/pages/projects/{project} "
-                  "把 production_branch 改为 main（Dashboard 不提供该设置）。"
-              )
-              sys.exit(1)
-          if result.get("source"):
-              print(
-                  f"✗ Cloudflare Pages 项目 {project} 不是 Direct Upload 项目"
-                  f"（source={result.get('source')}）。"
-              )
-              sys.exit(1)
-
-          print(
-              f"✓ Cloudflare Pages 项目 {project} 已存在，Direct Upload，production branch = main。"
-          )
-          PY
+          npm ci --prefix scripts/ci/pages-deploy --no-audit --no-fund
 
       - name: Stage Pages artifact
         shell: bash
@@ -235,15 +161,15 @@ jobs:
         id: pages_deploy
         shell: bash
         env:
-          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          WRANGLER_OUTPUT_FILE_PATH: /tmp/seatflow-pages-deploy.jsonl
+          # 与预检使用同一个归一化后的 API 基址（CF_API_BASE 为空时为官方默认值）
+          CLOUDFLARE_API_BASE_URL: ${{ steps.pages_project.outputs.api_base }}
         run: |
           set -euo pipefail
           rm -f "$WRANGLER_OUTPUT_FILE_PATH"
-          npx --yes wrangler@4.177.0 pages deploy web-pages \
-            --project-name seatflow-online \
+          "$WRANGLER_BIN" pages deploy web-pages \
+            --project-name "$PAGES_PROJECT" \
             --branch main \
             --commit-dirty=true \
             --commit-hash "$COMMIT_SHA"
@@ -251,77 +177,12 @@ jobs:
       - name: Resolve Pages deployment URL from Wrangler output
         id: pages_deployment
         shell: bash
-        env:
-          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          WRANGLER_OUTPUT_FILE_PATH: /tmp/seatflow-pages-deploy.jsonl
-          PAGES_PROJECT: seatflow-online
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-
-          output_path = os.environ["WRANGLER_OUTPUT_FILE_PATH"]
-          project = os.environ["PAGES_PROJECT"]
-          expected_commit = os.environ.get("COMMIT_SHA", "")
-          try:
-              with open(output_path, encoding="utf-8") as handle:
-                  lines = handle.read().splitlines()
-          except OSError as exc:
-              print(f"✗ 无法读取 Wrangler 输出文件 {output_path}: {exc}")
-              sys.exit(1)
-
-          records = []
-          for line in lines:
-              line = line.strip()
-              if not line:
-                  continue
-              try:
-                  record = json.loads(line)
-              except json.JSONDecodeError:
-                  continue
-              if record.get("type") == "pages-deploy-detailed":
-                  records.append(record)
-          if not records:
-              print("✗ Wrangler 输出中没有 pages-deploy-detailed 记录，无法确定本次部署 URL。")
-              sys.exit(1)
-
-          record = records[-1]
-          environment = record.get("environment")
-          production_branch = record.get("production_branch")
-          url = record.get("url")
-          if environment != "production" or production_branch != "main" or not url:
-              print(
-                  "✗ 本次 Wrangler 输出不是 main 的 production 部署："
-                  f"environment={environment!r}, production_branch={production_branch!r}, url={url!r}"
-              )
-              sys.exit(1)
-          if record.get("pages_project") != project:
-              print(
-                  f"✗ Wrangler 输出的项目 {record.get('pages_project')!r} 与预期 {project!r} 不一致"
-              )
-              sys.exit(1)
-
-          metadata = (record.get("deployment_trigger") or {}).get("metadata") or {}
-          commit_hash = metadata.get("commit_hash") or ""
-          if commit_hash and expected_commit and commit_hash != expected_commit:
-              print(
-                  f"✗ 部署的 commit {commit_hash} 与本次 CI commit {expected_commit} 不一致"
-              )
-              sys.exit(1)
-          if not commit_hash:
-              print("⚠ Wrangler 输出未包含 commit_hash，继续使用本次 production 部署 URL。")
-
-          deployment_url = str(url).rstrip("/")
-          if not deployment_url.startswith("https://") or not deployment_url.endswith(".pages.dev"):
-              print(f"✗ 部署 URL 形态异常：{deployment_url!r}")
-              sys.exit(1)
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"url={deployment_url}\n")
-              output.write(f"deployment_id={record.get('deployment_id', '')}\n")
-          print(f"✓ 本次 production 部署：{record.get('deployment_id')}，URL: {deployment_url}")
-          PY
+          python3 scripts/ci/resolve_pages_deployment.py \
+            --jsonl "$WRANGLER_OUTPUT_FILE_PATH" \
+            --project "$PAGES_PROJECT" \
+            --commit-sha "$COMMIT_SHA"
 
       # 冒烟必须使用本次部署的独立 URL；固定 seatflow-online.pages.dev 后续会被手工 Bulk Redirect
       # 重定向到自定义域，无法区分部署版本。
@@ -337,30 +198,37 @@ jobs:
             --base-url "$DEPLOYMENT_URL" \
             --build-dir web-pages
 
-      - name: Deploy failure hint
-        if: failure() && steps.pages_deploy.outcome == 'failure'
+      - name: Failure hint
+        if: failure()
         shell: bash
+        env:
+          PAGES_DEPLOY_OUTCOME: ${{ steps.pages_deploy.outcome }}
+          PAGES_DEPLOYMENT_OUTCOME: ${{ steps.pages_deployment.outcome }}
         run: |
           set -euo pipefail
-          echo "::error::Cloudflare Pages 部署步骤失败；线上通常仍是上一版本。若 wrangler 日志或 Dashboard 显示新部署已创建，请立即回滚。"
-          cat <<'EOF'
+          rollback_hint() {
+            cat <<'EOF'
           回滚指引（Cloudflare Pages 项目 seatflow-online 的生产部署）：
             1. 打开 Cloudflare Dashboard → Workers & Pages → seatflow-online；
             2. 进入 Deployments，找到上一个 production 部署；
             3. 选择 Rollback to this deployment，将生产流量切回该版本。
-          修复后可重新运行本工作流（workflow_dispatch）补发。
+          若这是该项目的首次部署，此前没有可回滚的 production 部署；修复后重新运行本工作流即可。
           EOF
-
-      - name: Rollback hint after production deployment
-        if: failure() && steps.pages_deploy.outcome == 'success'
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "::error::Cloudflare Pages 已成功创建 production 部署，但后续解析或冒烟校验失败；生产可能已经是本次新版本。"
-          cat <<'EOF'
-          回滚指引（Cloudflare Pages 项目 seatflow-online 的生产部署）：
-            1. 打开 Cloudflare Dashboard → Workers & Pages → seatflow-online；
-            2. 进入 Deployments，找到上一个 production 部署；
-            3. 选择 Rollback to this deployment，将生产流量切回该版本。
-          修复后可重新运行本工作流（workflow_dispatch）补发。
-          EOF
+          }
+          case "${PAGES_DEPLOY_OUTCOME:-skipped}" in
+            failure)
+              echo "::error::Cloudflare Pages 部署步骤失败；线上通常仍是上一版本。若 wrangler 日志或 Dashboard 显示新部署已创建，请立即回滚。"
+              rollback_hint
+              ;;
+            success)
+              if [ "${PAGES_DEPLOYMENT_OUTCOME:-}" = "success" ]; then
+                echo "::error::Cloudflare Pages 已创建并确认本次 production 部署，但后续冒烟校验失败；生产可能已经是本次新版本。"
+              else
+                echo "::error::Cloudflare Pages 部署步骤成功，但未能从 Wrangler 输出确认本次 production 部署；请检查 Resolve 步骤日志，确认是否影响生产后再决定回滚。"
+              fi
+              rollback_hint
+              ;;
+            *)
+              echo "::error::部署前步骤（预检/构建/暂存/安装 Wrangler）失败；尚未写入 Pages 生产部署，线上不受影响。修复后重新运行本工作流即可。"
+              ;;
+          esac
