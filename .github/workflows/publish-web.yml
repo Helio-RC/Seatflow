@@ -1,23 +1,25 @@
 name: Publish SeatFlow Web
 
 # 在线版（WASM）发布：桌面发布工作流成功后接力，仅正式版（版本号不含 "-"）。
-# 预发布 / 手动发布不进入本流程；未发布的 wasm 由开发者本地自测。
+# 预发布版本（含 "-"）与手动 publish 运行不会自动进入本流程；需要补发/重试时使用 workflow_dispatch。
+# 发布方式：Cloudflare Pages Direct Upload（项目 seatflow-online，production branch 必须为 main），
+# 目标地址 https://online.seatflow.work；GitHub Environment `PAGES` 提供
+# CF_PAGES_API_TOKEN（Cloudflare Pages: Edit），CF_ACCOUNT_ID 为仓库级 secret。
+# Pages 自动压缩静态资源，发布目录不包含 .br/.gz/.map。
 on:
   workflow_run:
     workflows: ['Publish SeatFlow']
     types: [completed]
     branches: [main]
   # 手动补发/重试：workflow_run 触发无法重跑历史版本，运维在确认桌面版已发布后
-  # 可直接 dispatch，部署 main 当前 version.json 指向的正式版本。
+  # 可直接 dispatch，部署 main 当前 version.json 指向的正式版本；dispatch 只允许 main
+  #（gate 有 ref 校验，PAGES environment 也只允许 main）。
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency: publish-web-${{ github.ref }}
-
-env:
-  PIP_BREAK_SYSTEM_PACKAGES: '1'
 
 jobs:
   # ──────────────────────────────────────────────
@@ -28,10 +30,11 @@ jobs:
   # ──────────────────────────────────────────────
   gate:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'workflow_run')
+       github.event.workflow_run.event == 'workflow_run') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -60,14 +63,13 @@ jobs:
 
   # ──────────────────────────────────────────────
   # Job 1: 构建并发布在线版
-  #   上传 online_worktable/<version>/（原文件 + .br）→ 完整性校验
-  #   → 写 KV current → 清理旧版本
+  #   WASM 构建 → 产物校验 → Cloudflare Pages Direct Upload → 线上冒烟
   # ──────────────────────────────────────────────
   deploy-web:
     needs: gate
     if: needs.gate.outputs.stable == 'true'
     runs-on: ubuntu-latest
-    environment: OSS
+    environment: PAGES
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -84,12 +86,15 @@ jobs:
 
       # 缺 wasm-tools 时 publish 仍会"成功"，但原生库不链接 → 部署白屏
       - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet workload install wasm-tools
 
       - name: Publish WASM
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           dotnet publish src/SeatFlow.Browser -c Release -o web-out 2>&1 | tee /tmp/publish-web.log
 
       - name: Verify publish output
@@ -102,72 +107,260 @@ jobs:
             echo "✗ 原生库未链接（缺少 wasm-tools），产物会白屏"
             exit 1
           fi
-          NATIVE=$(ls web-out/wwwroot/_framework/dotnet.native.*.wasm | head -1)
-          test -n "$NATIVE"
-          SIZE=$(stat -c%s "$NATIVE")
-          echo "dotnet.native wasm: $SIZE bytes"
+          shopt -s nullglob
+          NATIVES=(web-out/wwwroot/_framework/dotnet.native.*.wasm)
+          [ "${#NATIVES[@]}" -gt 0 ] || { echo "✗ 未找到 dotnet.native.*.wasm"; exit 1; }
+          NATIVE=""
+          SIZE=0
+          for candidate in "${NATIVES[@]}"; do
+            candidate_size=$(stat -c%s "$candidate")
+            if [ "$candidate_size" -gt "$SIZE" ]; then
+              NATIVE="$candidate"
+              SIZE="$candidate_size"
+            fi
+          done
+          echo "dotnet.native wasm candidates: ${#NATIVES[@]}; selected: $NATIVE ($SIZE bytes)"
           [ "$SIZE" -gt 5000000 ] || { echo "✗ 原生库未链接（dotnet.native < 5MB）"; exit 1; }
-          # .br 预压缩产物决定线上首屏体积（≈47MB → ≈18MB，Worker 依赖 <key>.br 协商回源），缺失即失败
-          test -f web-out/wwwroot/index.html.br || { echo "✗ index.html.br 缺失（静态资源压缩未启用？）"; exit 1; }
-          NATIVE_BR=$(find web-out/wwwroot/_framework -maxdepth 1 -name 'dotnet.native.*.wasm.br' -print -quit)
-          test -n "$NATIVE_BR" || { echo "✗ dotnet.native.*.wasm.br 缺失（静态资源压缩未启用？）"; exit 1; }
-          echo "dotnet.native wasm.br: $(stat -c%s "$NATIVE_BR") bytes"
 
-      - name: Install oss2
-        run: pip install oss2 packaging
+      # wrangler 4.177.0 的 Node 引擎要求 >= 22.19
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
-      - name: Upload to OSS (no switch)
-        env:
-          OSS_KEY_ID: ${{ secrets.OSS_KEY_ID }}
-          OSS_KEY_SECRET: ${{ secrets.OSS_KEY_SECRET }}
-          OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
-          OSS_BUCKET: ${{ vars.OSS_BUCKET }}
-        run: |
-          python3 scripts/ci/upload_web_oss.py \
-            --version "${{ needs.gate.outputs.version }}" \
-            --wwwroot web-out/wwwroot \
-            --no-switch
-
-      - name: Read current version
-        id: current
+      - name: Verify Cloudflare Pages project
+        shell: bash
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_PAGES_API_TOKEN: ${{ secrets.CF_PAGES_API_TOKEN }}
+          CF_API_BASE: ${{ vars.CF_API_BASE }}
+          PAGES_PROJECT: seatflow-online
         run: |
           set -euo pipefail
-          PREV=$(python3 scripts/ci/upload_web_oss.py --print-current)
-          echo "previous=$PREV" >> "$GITHUB_OUTPUT"
-          echo "当前线上版本: ${PREV:-（无）}"
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.request
 
-      - name: Switch current version (KV)
-        env:
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          python3 scripts/ci/upload_web_oss.py \
-            --version "${{ needs.gate.outputs.version }}" \
-            --switch-only
+          missing = [
+              name
+              for name in ("CF_ACCOUNT_ID", "CF_PAGES_API_TOKEN")
+              if not os.environ.get(name)
+          ]
+          if missing:
+              print(
+                  f"✗ 缺少 Secret：{', '.join(missing)}"
+                  "（请在 GitHub Environment PAGES 配置 CF_PAGES_API_TOKEN，"
+                  "并确认仓库级 CF_ACCOUNT_ID 存在）"
+              )
+              sys.exit(1)
 
-      - name: Prune old versions
-        env:
-          OSS_KEY_ID: ${{ secrets.OSS_KEY_ID }}
-          OSS_KEY_SECRET: ${{ secrets.OSS_KEY_SECRET }}
-          OSS_ENDPOINT: ${{ vars.OSS_ENDPOINT }}
-          OSS_BUCKET: ${{ vars.OSS_BUCKET }}
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          python3 scripts/ci/upload_web_oss.py --prune-only --keep 5
+          account_id = os.environ["CF_ACCOUNT_ID"]
+          token = os.environ["CF_PAGES_API_TOKEN"]
+          project = os.environ["PAGES_PROJECT"]
+          api_base = (os.environ.get("CF_API_BASE") or "https://api.cloudflare.com/client/v4").rstrip("/")
+          if not api_base.endswith("/client/v4"):
+              api_base += "/client/v4"
+          url = f"{api_base}/accounts/{account_id}/pages/projects/{project}"
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Content-Type": "application/json",
+              },
+          )
 
-      - name: Rollback hint on failure
-        if: failure()
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  body = json.load(response)
+          except urllib.error.HTTPError as exc:
+              if exc.code == 404:
+                  print(f"✗ Cloudflare Pages 项目 {project} 不存在。")
+                  print(
+                      f"  请先在 Cloudflare Dashboard 创建 Pages 项目 {project}（Direct Upload）。"
+                  )
+              else:
+                  detail = ""
+                  try:
+                      payload = json.loads(exc.read().decode("utf-8"))
+                      detail = json.dumps(payload.get("errors", payload), ensure_ascii=False)
+                  except Exception:
+                      detail = ""
+                  print(f"✗ 查询 Pages 项目 {project} 失败：HTTP {exc.code} {detail}".rstrip())
+              sys.exit(1)
+          except Exception as exc:
+              print(f"✗ 查询 Pages 项目 {project} 失败：{exc}")
+              sys.exit(1)
+
+          if not body.get("success"):
+              print(
+                  f"✗ 查询 Pages 项目 {project} 失败："
+                  f"{json.dumps(body.get('errors', []), ensure_ascii=False)}"
+              )
+              sys.exit(1)
+
+          result = body.get("result") or {}
+          production_branch = result.get("production_branch")
+          if production_branch != "main":
+              print(
+                  f"✗ Cloudflare Pages 项目 {project} 的 production branch 为 "
+                  f"{production_branch!r}，必须为 'main'。"
+              )
+              print(
+                  "  Direct Upload 项目请用 Cloudflare API PATCH "
+                  f"/accounts/{account_id}/pages/projects/{project} "
+                  "把 production_branch 改为 main（Dashboard 不提供该设置）。"
+              )
+              sys.exit(1)
+          if result.get("source"):
+              print(
+                  f"✗ Cloudflare Pages 项目 {project} 不是 Direct Upload 项目"
+                  f"（source={result.get('source')}）。"
+              )
+              sys.exit(1)
+
+          print(
+              f"✓ Cloudflare Pages 项目 {project} 已存在，Direct Upload，production branch = main。"
+          )
+          PY
+
+      - name: Stage Pages artifact
         shell: bash
         run: |
-          V="${{ needs.gate.outputs.version }}"
-          PREV="${{ steps.current.outputs.previous }}"
-          echo "::error::在线版发布失败（版本 $V），站点可能仍为旧版本（KV 未切换或切换前失败）。"
-          if [ -n "$PREV" ] && [ "$PREV" != "$V" ]; then
-            echo "回滚命令（需 CF 凭证）：python3 scripts/ci/upload_web_oss.py --version \"$PREV\" --switch-only"
-          else
-            echo "未捕获到可回滚的上一版本（首次上线？），请人工确认 KV current。"
-          fi
+          set -euo pipefail
+          python3 scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages --clean
+
+      - name: Deploy to Cloudflare Pages
+        id: pages_deploy
+        shell: bash
+        env:
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: /tmp/seatflow-pages-deploy.jsonl
+        run: |
+          set -euo pipefail
+          rm -f "$WRANGLER_OUTPUT_FILE_PATH"
+          npx --yes wrangler@4.177.0 pages deploy web-pages \
+            --project-name seatflow-online \
+            --branch main \
+            --commit-dirty=true \
+            --commit-hash "$COMMIT_SHA"
+
+      - name: Resolve Pages deployment URL from Wrangler output
+        id: pages_deployment
+        shell: bash
+        env:
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          WRANGLER_OUTPUT_FILE_PATH: /tmp/seatflow-pages-deploy.jsonl
+          PAGES_PROJECT: seatflow-online
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          output_path = os.environ["WRANGLER_OUTPUT_FILE_PATH"]
+          project = os.environ["PAGES_PROJECT"]
+          expected_commit = os.environ.get("COMMIT_SHA", "")
+          try:
+              with open(output_path, encoding="utf-8") as handle:
+                  lines = handle.read().splitlines()
+          except OSError as exc:
+              print(f"✗ 无法读取 Wrangler 输出文件 {output_path}: {exc}")
+              sys.exit(1)
+
+          records = []
+          for line in lines:
+              line = line.strip()
+              if not line:
+                  continue
+              try:
+                  record = json.loads(line)
+              except json.JSONDecodeError:
+                  continue
+              if record.get("type") == "pages-deploy-detailed":
+                  records.append(record)
+          if not records:
+              print("✗ Wrangler 输出中没有 pages-deploy-detailed 记录，无法确定本次部署 URL。")
+              sys.exit(1)
+
+          record = records[-1]
+          environment = record.get("environment")
+          production_branch = record.get("production_branch")
+          url = record.get("url")
+          if environment != "production" or production_branch != "main" or not url:
+              print(
+                  "✗ 本次 Wrangler 输出不是 main 的 production 部署："
+                  f"environment={environment!r}, production_branch={production_branch!r}, url={url!r}"
+              )
+              sys.exit(1)
+          if record.get("pages_project") != project:
+              print(
+                  f"✗ Wrangler 输出的项目 {record.get('pages_project')!r} 与预期 {project!r} 不一致"
+              )
+              sys.exit(1)
+
+          metadata = (record.get("deployment_trigger") or {}).get("metadata") or {}
+          commit_hash = metadata.get("commit_hash") or ""
+          if commit_hash and expected_commit and commit_hash != expected_commit:
+              print(
+                  f"✗ 部署的 commit {commit_hash} 与本次 CI commit {expected_commit} 不一致"
+              )
+              sys.exit(1)
+          if not commit_hash:
+              print("⚠ Wrangler 输出未包含 commit_hash，继续使用本次 production 部署 URL。")
+
+          deployment_url = str(url).rstrip("/")
+          if not deployment_url.startswith("https://") or not deployment_url.endswith(".pages.dev"):
+              print(f"✗ 部署 URL 形态异常：{deployment_url!r}")
+              sys.exit(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"url={deployment_url}\n")
+              output.write(f"deployment_id={record.get('deployment_id', '')}\n")
+          print(f"✓ 本次 production 部署：{record.get('deployment_id')}，URL: {deployment_url}")
+          PY
+
+      # 冒烟必须使用本次部署的独立 URL；固定 seatflow-online.pages.dev 后续会被手工 Bulk Redirect
+      # 重定向到自定义域，无法区分部署版本。
+      - name: Smoke test production deployment
+        id: pages_verify
+        shell: bash
+        env:
+          DEPLOYMENT_URL: ${{ steps.pages_deployment.outputs.url }}
+        run: |
+          set -euo pipefail
+          test -n "${DEPLOYMENT_URL:-}" || { echo "✗ 未解析到 Cloudflare Pages 生产部署 URL"; exit 1; }
+          python3 scripts/ci/verify_web_pages.py \
+            --base-url "$DEPLOYMENT_URL" \
+            --build-dir web-pages
+
+      - name: Deploy failure hint
+        if: failure() && steps.pages_deploy.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::error::Cloudflare Pages 部署步骤失败；线上通常仍是上一版本。若 wrangler 日志或 Dashboard 显示新部署已创建，请立即回滚。"
+          cat <<'EOF'
+          回滚指引（Cloudflare Pages 项目 seatflow-online 的生产部署）：
+            1. 打开 Cloudflare Dashboard → Workers & Pages → seatflow-online；
+            2. 进入 Deployments，找到上一个 production 部署；
+            3. 选择 Rollback to this deployment，将生产流量切回该版本。
+          修复后可重新运行本工作流（workflow_dispatch）补发。
+          EOF
+
+      - name: Rollback hint after production deployment
+        if: failure() && steps.pages_deploy.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::error::Cloudflare Pages 已成功创建 production 部署，但后续解析或冒烟校验失败；生产可能已经是本次新版本。"
+          cat <<'EOF'
+          回滚指引（Cloudflare Pages 项目 seatflow-online 的生产部署）：
+            1. 打开 Cloudflare Dashboard → Workers & Pages → seatflow-online；
+            2. 进入 Deployments，找到上一个 production 部署；
+            3. 选择 Rollback to this deployment，将生产流量切回该版本。
+          修复后可重新运行本工作流（workflow_dispatch）补发。
+          EOF

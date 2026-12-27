@@ -410,3 +410,44 @@ bash scripts/ci/stage_velopack_artifacts.sh <src-dir> <dist-dir> <version> <chan
 | `VPK_CHANNEL` | 渠道名（= matrix.rid） |
 | `UPDATE_FEED_URL` | 更新源 base URL |
 | `OUTPUT_DIR` | 输出目录（默认 `publish/out`） |
+
+## stage_web_pages.py — 暂存 Pages Direct Upload 产物
+
+供 `publish-web.yml` 把 WASM 构建产物整理成 Cloudflare Pages 上传目录（在线版发布流水线已迁移到
+Pages，旧的 `upload_web_oss.py` 已删除）：
+
+```bash
+python3 scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages --clean
+```
+
+- 递归收集 `wwwroot` 下全部文件，跳过 `.br` / `.gz` / `.map`（大小写不敏感）；Pages 会自动压缩
+  （含 `application/wasm`），不上传预压缩副本
+- 必需文件：`index.html`、`sw.js`、`manifest.webmanifest`、`404.html`、`robots.txt`、`_headers`、
+  `_framework/dotnet.js`
+- Pages 限制：最多 20,000 个文件、单文件 ≤ 25 MiB；`_framework/` 下的 `.wasm`/`.dat` 文件名必须带
+  10 位小写字母数字内容指纹（immutable 缓存依赖文件名）
+- 输出目录安全：非空默认拒绝，仅 `--clean` 允许清理；拒绝与 `wwwroot` 相同/嵌套或包含 `wwwroot`、
+  文件系统根、文件系统顶层目录、HOME、当前工作目录等危险路径
+- 全部校验通过后才写入：先写同级临时目录，复制成功后再移除旧输出并改名（**非原子交换**）；
+  校验或复制失败时保留旧输出、清理临时目录。成功时打印文件数、总字节、最大文件与跳过的
+  `.br/.gz/.map` 数量
+
+## verify_web_pages.py — Pages 部署冒烟
+
+对 `publish-web.yml` 本次 **production** 部署的随机 URL 做只读冒烟（无 Cloudflare 令牌，不跟重定向）：
+
+```bash
+python3 scripts/ci/verify_web_pages.py \
+  --base-url "$DEPLOYMENT_URL" --build-dir web-pages [--wait-seconds 90]
+```
+
+- `--base-url` 必须是本次部署的 `*.pages.dev` 地址；拒绝固定别名 `seatflow-online.pages.dev` 与
+  线上自定义域
+- 检查 `/`（200、`text/html`、`X-Robots-Tag: noindex`、`Cache-Control: no-cache`、响应含
+  `avalonia-splash`）、`/sw.js` 与 `/_framework/dotnet.js`（no-cache，后者不能是 HTML）、
+  manifest（`application/manifest+json`）、带指纹 wasm（`application/wasm`、immutable +
+  `max-age=31536000`、必须返回 br/gzip/zstd 压缩）、缺失路径与 `.br` 副本 404、`robots.txt`
+- 403/429：仅当挑战发生前**尚无真实失败项**时，按 Cloudflare 对 runner 的挑战打印警告并以 0 退出；
+  若挑战前已有失败项，仍按失败处理（非零退出）
+- 根路径等待：`--wait-seconds`（默认 90s）内对 404、5xx 与连接错误重试；3xx/其它 4xx 立即交给
+  断言判失败，超时也判失败

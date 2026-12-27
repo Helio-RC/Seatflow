@@ -225,3 +225,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localh
    （`icudt_*.dat` 同样带指纹）。
 5. **加载失败可见性**：`index.html` 增加 15s 兜底（一直无进度回调则切错误态），避免早期失败永久卡在 0%。
 6. **缓存写入 best-effort**：所有 `cache.put` 包 `try/catch`，写缓存失败不改写已成功的网络响应。
+
+## 实施期注记（2026-12-26，Pages 迁移）
+
+- 在线版发布流水线已迁往 Cloudflare Pages Direct Upload（项目 `seatflow-online`；当前域名尚未切换，
+  切换与冷备步骤见 `docs/WebDeployment.md`）。`_headers`、顶层 `404.html`、`robots.txt` 成为站点文件，
+  SW 的导航缓存/回退键改为根键 `'./'`，不缓存 Pages 对 `/index.html` 的 308 重定向响应；
+  `SHELL_ASSETS` 的启动页条目不再列 `./index.html`。缓存名、版本清单探测与版本清理逻辑不变。
+- 现行托管、发布/冒烟/回滚与 PWA 人工验收说明以 `docs/WebDeployment.md` 与
+  `.github/docs/RELEASE_FLOW.md` 为准。

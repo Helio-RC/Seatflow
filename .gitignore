@@ -407,3 +407,9 @@ src/plugin-examples/_build/
 
 # UI 无头采样输出（Headless 视觉基线 / WASM 截图）：不入库，仅本地验证使用
 scripts/ui-inspect/baselines/
+
+# 在线版（WASM）发布中间产物与 Wrangler 本地缓存：不入库
+/web-out/
+/web-pages/
+/.web-pages.staging-*/
+/.wrangler/
