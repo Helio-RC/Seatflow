@@ -415,3 +415,4 @@ scripts/ui-inspect/baselines/
 *.seatflow-stage
 *.seatflow-stage.tmp-*
 /.wrangler/
+/.agents
