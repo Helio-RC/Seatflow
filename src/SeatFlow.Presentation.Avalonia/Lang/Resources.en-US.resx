@@ -1894,6 +1894,9 @@ Current seating will be overwritten.</value>
   <data name="Strategy_DefaultPriorityFmt" xml:space="preserve">
     <value>Default priority: {0}</value>
   </data>
+  <data name="Strategy_DependentHostDisabled" xml:space="preserve">
+    <value>Host disabled</value>
+  </data>
   <data name="Strategy_DetailLoadFailed" xml:space="preserve">
     <value>Failed to load details</value>
   </data>

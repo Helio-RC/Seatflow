@@ -19,6 +19,7 @@
       <Color x:Key="SfSurfaceColor">#FFFFFFFF</Color>
       <Color x:Key="SfSurface2Color">#FFF6F8FA</Color>
       <Color x:Key="SfHoverColor">#FFEEF2F6</Color>
+      <Color x:Key="SfDisabledSurfaceColor">#FFE4E9EF</Color>
       <Color x:Key="SfBorderColor">#FFD9E0E7</Color>
       <Color x:Key="SfBorderStrongColor">#FFC3CDD8</Color>
 
@@ -103,6 +104,7 @@
       <Color x:Key="SfSurfaceColor">#FF121A2E</Color>
       <Color x:Key="SfSurface2Color">#FF0F1729</Color>
       <Color x:Key="SfHoverColor">#FF1A2740</Color>
+      <Color x:Key="SfDisabledSurfaceColor">#FF16213A</Color>
       <Color x:Key="SfBorderColor">#FF22304A</Color>
       <Color x:Key="SfBorderStrongColor">#FF2E3F5E</Color>
 
@@ -186,6 +188,7 @@
   <SolidColorBrush x:Key="SfSurfaceBrush" Color="{DynamicResource SfSurfaceColor}" />
   <SolidColorBrush x:Key="SfSurface2Brush" Color="{DynamicResource SfSurface2Color}" />
   <SolidColorBrush x:Key="SfHoverBrush" Color="{DynamicResource SfHoverColor}" />
+  <SolidColorBrush x:Key="SfDisabledSurfaceBrush" Color="{DynamicResource SfDisabledSurfaceColor}" />
   <SolidColorBrush x:Key="SfBorderBrush" Color="{DynamicResource SfBorderColor}" />
   <SolidColorBrush x:Key="SfBorderStrongBrush" Color="{DynamicResource SfBorderStrongColor}" />
 

@@ -433,7 +433,10 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
                     .Select(d => new StrategyItemViewModel(
                         d.Id, d.DisplayName, d.Source, d.IsBuiltIn,
                         d.Priority, d.DefaultPriority, d.IsEnabled,
-                        isIndependent: false, isDependentChild: true))
+                        isIndependent: false, isDependentChild: true)
+                    {
+                        Host = randomFill
+                    })
                     .ToList();
 
                 // 设置 Children 保留引用（SeatingArrangement 页面使用）
@@ -516,6 +519,13 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
                 else if (e.PropertyName == nameof(StrategyItemViewModel.Priority))
                     EditPriority = item.Priority;
                 _suppressChangeTracking = false;
+            }
+
+            if (e.PropertyName == nameof(StrategyItemViewModel.IsEnabled)
+                && item.Children is { Count: > 0 })
+            {
+                foreach (var child in item.Children)
+                    child.NotifyHostEnabledChanged();
             }
 
             if (e.PropertyName == nameof(StrategyItemViewModel.IsEnabled)

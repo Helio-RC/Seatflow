@@ -1896,6 +1896,9 @@
   <data name="Strategy_DefaultPriorityFmt" xml:space="preserve">
     <value>默认优先级: {0}</value>
   </data>
+  <data name="Strategy_DependentHostDisabled" xml:space="preserve">
+    <value>宿主未启用</value>
+  </data>
   <data name="Strategy_DetailLoadFailed" xml:space="preserve">
     <value>加载详情失败</value>
   </data>

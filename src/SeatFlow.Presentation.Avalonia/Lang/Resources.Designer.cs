@@ -635,6 +635,7 @@ public class Resources
     public static string Strategy_BasicConfig => ResourceManager.GetString("Strategy_BasicConfig", Culture)!;
     public static string Strategy_CategoryFmt => ResourceManager.GetString("Strategy_CategoryFmt", Culture)!;
     public static string Strategy_DefaultPriorityFmt => ResourceManager.GetString("Strategy_DefaultPriorityFmt", Culture)!;
+    public static string Strategy_DependentHostDisabled => ResourceManager.GetString("Strategy_DependentHostDisabled", Culture)!;
     public static string Strategy_DetailLoadFailed => ResourceManager.GetString("Strategy_DetailLoadFailed", Culture)!;
     public static string Strategy_DuplicateEntryFmt => ResourceManager.GetString("Strategy_DuplicateEntryFmt", Culture)!;
     public static string Strategy_DuplicateWarningFmt => ResourceManager.GetString("Strategy_DuplicateWarningFmt", Culture)!;

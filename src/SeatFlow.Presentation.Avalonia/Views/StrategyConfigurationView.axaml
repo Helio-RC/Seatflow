@@ -165,33 +165,41 @@
           <ListBox
             x:Name="StrategyListBox"
             AutomationProperties.Name="{x:Static lang:Resources.Strategy_List}"
-            Classes="sf-select"
+            Classes="sf-select sf-strategy-list"
             ItemsSource="{Binding Strategies}"
             SelectedItem="{Binding SelectedStrategy, Mode=TwoWay}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:StrategyItemViewModel">
-                <DockPanel>
-                  <ToggleSwitch
-                    VerticalAlignment="Center"
-                    DockPanel.Dock="Right"
-                    IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
-                  <Border
-                    Width="4"
-                    Margin="0,2,6,2"
-                    VerticalAlignment="Stretch"
-                    Background="{DynamicResource SfAccentBrush}"
-                    CornerRadius="2"
-                    DockPanel.Dock="Left"
-                    IsVisible="{Binding ShowLeftBar}" />
-                  <StackPanel Spacing="2">
-                    <TextBlock
-                      Classes="sf-sm"
-                      FontWeight="SemiBold"
-                      Text="{Binding DisplayName}"
-                      TextTrimming="CharacterEllipsis" />
-                    <TextBlock Classes="sf-xs sf-faint" Text="{Binding PriorityDisplay}" />
-                  </StackPanel>
-                </DockPanel>
+                <Border Classes="sf-strategy-row" Classes.sf-disabled="{Binding IsInactive}">
+                  <DockPanel>
+                    <ToggleSwitch
+                      VerticalAlignment="Center"
+                      DockPanel.Dock="Right"
+                      IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
+                    <Border
+                      Classes="sf-strategy-bar"
+                      Width="4"
+                      Margin="0,2,6,2"
+                      VerticalAlignment="Stretch"
+                      Background="{DynamicResource SfAccentBrush}"
+                      CornerRadius="2"
+                      DockPanel.Dock="Left"
+                      IsVisible="{Binding ShowLeftBar}" />
+                    <StackPanel Spacing="2">
+                      <TextBlock
+                        Classes="sf-sm"
+                        FontWeight="SemiBold"
+                        Text="{Binding DisplayName}"
+                        TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="sf-xs sf-faint" Text="{Binding PriorityDisplay}" />
+                      <TextBlock
+                        Classes="sf-xs sf-dim sf-strategy-state"
+                        IsVisible="{Binding IsInactive}"
+                        Text="{Binding InactiveHint}"
+                        TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
