@@ -28,18 +28,18 @@ public class StrategyDisabledAppearanceTests
         int priority,
         bool enabled,
         bool isIndependent = true) => new()
-    {
-        Id = id,
-        DisplayName = name,
-        Source = "builtin",
-        Priority = priority,
-        DefaultPriority = priority,
-        IsEnabled = enabled,
-        DefaultEnabled = enabled,
-        Visible = true,
-        IsIndependent = isIndependent,
-        Messages = new Dictionary<string, Dictionary<string, string>>()
-    };
+        {
+            Id = id,
+            DisplayName = name,
+            Source = "builtin",
+            Priority = priority,
+            DefaultPriority = priority,
+            IsEnabled = enabled,
+            DefaultEnabled = enabled,
+            Visible = true,
+            IsIndependent = isIndependent,
+            Messages = new Dictionary<string, Dictionary<string, string>>()
+        };
 
     private static IApplicationFacade CreateFacade(params StrategyDisplayInfo[] infos)
     {

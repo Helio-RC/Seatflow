@@ -1251,7 +1251,7 @@ namespace SeatFlow.Application.Services
                         $"回滚前的自动备份 - {DateTime.Now:yyyy-MM-dd HH:mm}",
                         new Dictionary<string, object>
                         {
-                        [SnapshotLayoutHelper.SnapshotKindMetadataKey] = SnapshotLayoutHelper.RollbackBackupSnapshotKind
+                            [SnapshotLayoutHelper.SnapshotKindMetadataKey] = SnapshotLayoutHelper.RollbackBackupSnapshotKind
                         },
                         cancellationToken);
                 }

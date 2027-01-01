@@ -26,19 +26,19 @@ public class RowShiftUiTests
         int priority,
         bool enabled,
         params string[] exclusiveWith) => new()
-    {
-        Id = id,
-        DisplayName = name,
-        Source = "builtin",
-        Priority = priority,
-        DefaultPriority = priority,
-        IsEnabled = enabled,
-        DefaultEnabled = enabled,
-        Visible = true,
-        IsIndependent = true,
-        ExclusiveWith = [.. exclusiveWith],
-        Messages = new Dictionary<string, Dictionary<string, string>>()
-    };
+        {
+            Id = id,
+            DisplayName = name,
+            Source = "builtin",
+            Priority = priority,
+            DefaultPriority = priority,
+            IsEnabled = enabled,
+            DefaultEnabled = enabled,
+            Visible = true,
+            IsIndependent = true,
+            ExclusiveWith = [.. exclusiveWith],
+            Messages = new Dictionary<string, Dictionary<string, string>>()
+        };
 
     private static StrategyDisplayInfo RowShiftInfo(bool enabled)
         => Info("RowShift", "整排移动", 90, enabled,
