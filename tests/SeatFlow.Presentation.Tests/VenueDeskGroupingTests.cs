@@ -101,11 +101,13 @@ public class VenueDeskGroupingTests
         window.UpdateLayout();
 
         var ruler = view.GetVisualDescendants().OfType<DeskRulerControl>().Should().ContainSingle().Subject;
-        ruler.Bounds.Width.Should().BeGreaterThan(264, "分桌尺应铺满卡片可用宽度，而不是停在最小宽度");
+        double minimumWidth = (2 * ruler.SidePadding)
+            + (vm.GridColumns * DeskRulerControl.MinCellWidth);
+        ruler.Bounds.Width.Should().BeGreaterThan(minimumWidth, "分桌尺应铺满卡片可用宽度，而不是停在最小宽度");
         var textBlocks = view.GetVisualDescendants().OfType<TextBlock>().ToList();
-        textBlocks.Any(t => t.Text == Resources.Venue_DeskInnerSpacing).Should().BeFalse();
-        textBlocks.Any(t => t.Text == Resources.Venue_DeskSpacing).Should().BeFalse();
-        textBlocks.Any(t => t.Text == Resources.Venue_DeskSize).Should().BeFalse();
+        textBlocks.Any(t => t.Text == "桌内间距").Should().BeFalse();
+        textBlocks.Any(t => t.Text == "桌间距").Should().BeFalse();
+        textBlocks.Any(t => t.Text == "每桌人数").Should().BeFalse();
         textBlocks.Any(t => t.Text == Resources.Venue_DeskGrouping).Should().BeTrue();
         window.Close();
     }

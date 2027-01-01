@@ -1370,7 +1370,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
             double intra = gm.IntraDeskSpacing > 0 ? gm.IntraDeskSpacing : 20;
             double inter = gm.InterDeskSpacing > 0 ? gm.InterDeskSpacing : 64;
             var deskGrouping = GridDeskGrouping.Resolve(gm);
-            double colGap = deskGrouping.MaxDeskWidth > 1 ? Math.Min(intra, inter) : inter;
+            double colGap = PreviewSeatSize.GetHorizontalStep(deskGrouping, intra, inter);
             double rowGap = gm.VerticalSpacing > 0 ? gm.VerticalSpacing : 56;
             double w = Math.Clamp(colGap * 0.95, 44, 72);
             double h = Math.Clamp(rowGap * 0.62, 24, 44);

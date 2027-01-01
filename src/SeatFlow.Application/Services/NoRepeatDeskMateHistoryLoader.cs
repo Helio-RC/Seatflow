@@ -112,9 +112,9 @@ namespace SeatFlow.Application.Services
             }
 
             // 从布局元数据解析实际桌组；非 Grid 布局沿用通用邻接判定，分组参数不参与
-            var deskGrouping = layout.Metadata is GridLayoutMetadata gm
+            GridDeskGrouping? deskGrouping = layout.Metadata is GridLayoutMetadata gm
                 ? GridDeskGrouping.Resolve(gm)
-                : GridDeskGrouping.Empty(0);
+                : null;
 
             var seats = layout.Seats;
             var pairs = new HashSet<(string, string)>();

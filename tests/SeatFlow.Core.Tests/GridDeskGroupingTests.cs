@@ -19,13 +19,14 @@ public class GridDeskGroupingTests
         grouping.GroupWidths.Should().Equal(Pattern);
         grouping.ColumnDeskNumbers.Should().Equal(1, 2, 2, 3, 3, 3, 4, 4);
         grouping.MaxDeskWidth.Should().Be(3);
-        grouping.DeskCount.Should().Be(4);
+        grouping.GetDeskSpans().Should().HaveCount(4);
         grouping.HasUnassigned.Should().BeFalse();
         grouping.IsDeskBoundaryAfter(1).Should().BeTrue();
         grouping.IsDeskBoundaryAfter(2).Should().BeFalse();
         grouping.IsDeskBoundaryAfter(3).Should().BeTrue();
         grouping.IsDeskBoundaryAfter(6).Should().BeTrue();
         grouping.IsDeskBoundaryAfter(8).Should().BeFalse();
+        grouping.GetDeskBoundaryColumns().Should().Equal(1, 3, 6);
     }
 
     [Fact]
@@ -137,6 +138,15 @@ public class GridDeskGroupingTests
     }
 
     [Fact]
+    public void 同桌助手_非Grid布局允许空桌组()
+    {
+        var a = new PolarSeat { Ring = 1, Radius = 1, AngleDegrees = 0, LogicalGroup = "A" };
+        var b = new PolarSeat { Ring = 1, Radius = 1, AngleDegrees = 45, LogicalGroup = "A" };
+
+        SeatAdjacencyHelper.AreDeskMates(a, b, null).Should().BeTrue();
+    }
+
+    [Fact]
     public void 分桌_把连续未分配列划成一桌并重新编号()
     {
         var grouping = GridDeskGrouping.FromWidths([2, 2, 2, 2], 8)
@@ -201,6 +211,18 @@ public class GridDeskGroupingTests
     }
 
     [Fact]
+    public void ApplyTo_写回桌组并同步旧最大桌宽字段()
+    {
+        var metadata = new GridLayoutMetadata { Columns = 8 };
+        var grouping = GridDeskGrouping.FromWidths([1, 2, 3, 2], 8);
+
+        grouping.ApplyTo(metadata);
+
+        metadata.DeskGroupWidths.Should().Equal(1, 2, 3, 2);
+        metadata.SeatsPerDesk.Should().Be(3);
+    }
+
+    [Fact]
     public void 列数变化_缩短裁掉越界并新增并入末组直到上限()
     {
         var grouping = GridDeskGrouping.FromWidths([1, 2, 3, 2], 8);
@@ -224,9 +246,9 @@ public class GridDeskGroupingTests
     }
 
     [Fact]
-    public void 等比回退_不限制列数并保持旧语义()
+    public void 等宽回退_不限制列数并保持旧语义()
     {
-        var grouping = GridDeskGrouping.Uniform(2);
+        var grouping = GridDeskGrouping.UnboundedUniform(2);
 
         grouping.GetDeskNumber(1).Should().Be(1);
         grouping.GetDeskNumber(2).Should().Be(1);

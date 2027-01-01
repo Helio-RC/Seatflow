@@ -38,13 +38,10 @@ namespace SeatFlow.Core.DomainServices
         public bool HasUnassigned => _deskNumbersByColumn is not null && _deskNumbersByColumn.Contains(0);
 
         /// <summary>是否为不限制列数的等宽回退（仅兼容旧策略测试/默认构造使用）。</summary>
-        public bool IsUniform => _deskNumbersByColumn is null;
+        private bool IsUnboundedUniform => _deskNumbersByColumn is null;
 
         /// <summary>最大桌宽。</summary>
-        public int MaxDeskWidth => IsUniform ? _uniformColumnsPerDesk : (_groupWidths.Length == 0 ? 0 : _groupWidths.Max());
-
-        /// <summary>桌的数量；等宽回退模式返回 0。</summary>
-        public int DeskCount => _groupWidths.Length;
+        public int MaxDeskWidth => IsUnboundedUniform ? _uniformColumnsPerDesk : (_groupWidths.Length == 0 ? 0 : _groupWidths.Max());
 
         /// <summary>
         /// 根据布局元数据解析桌组。新字段可用时以它为准；否则回退到旧的每桌人数。
@@ -57,7 +54,7 @@ namespace SeatFlow.Core.DomainServices
                 ? Math.Min(metadata.SeatsPerDesk, MaxColumnsPerDesk)
                 : 2;
             if (columns == 0)
-                return Uniform(fallbackWidth);
+                return UnboundedUniform(fallbackWidth);
 
             if (TryFromWidths(metadata.DeskGroupWidths, columns, out var grouping))
                 return grouping;
@@ -90,7 +87,7 @@ namespace SeatFlow.Core.DomainServices
         /// <summary>
         /// 构建不限列数的等宽回退桌组，仅供旧策略 API 或未提供会场元数据的场景使用。
         /// </summary>
-        public static GridDeskGrouping Uniform(int columnsPerDesk)
+        public static GridDeskGrouping UnboundedUniform(int columnsPerDesk)
             => new(null, Math.Clamp(columnsPerDesk, 1, MaxColumnsPerDesk));
 
         /// <summary>构造一列都未分配的编辑态桌组。</summary>
@@ -108,39 +105,39 @@ namespace SeatFlow.Core.DomainServices
             if (columnCount < 0)
                 throw new ArgumentOutOfRangeException(nameof(columnCount));
 
-            if (widths.Count == 0)
-            {
-                if (columnCount != 0)
-                    throw new ArgumentException("桌组宽度为空，但列数不为 0。", nameof(widths));
+            if (widths.Count == 0 && columnCount == 0)
                 return Empty(0);
-            }
+
+            if (!HasValidWidths(widths, columnCount))
+                throw new ArgumentException("桌组宽度必须为正、单桌 1-6 列且总和等于总列数。", nameof(widths));
 
             var deskNumbers = new int[columnCount];
             int column = 0;
             int deskNumber = 0;
             foreach (int width in widths)
             {
-                if (width is < 1 or > MaxColumnsPerDesk)
-                    throw new ArgumentOutOfRangeException(nameof(widths), "单桌列数必须在 1-6 之间。");
-                if (column + width > columnCount)
-                    throw new ArgumentException("桌组宽度之和超过总列数。", nameof(widths));
-
                 deskNumber++;
                 for (int i = 0; i < width; i++)
                     deskNumbers[column++] = deskNumber;
             }
 
-            if (column != columnCount)
-                throw new ArgumentException("桌组宽度之和必须等于总列数。", nameof(widths));
-
             return new GridDeskGrouping(deskNumbers, 0);
         }
 
         /// <summary>尝试按宽度列表构造；不满足约束时返回 false。</summary>
-        public static bool TryFromWidths(IReadOnlyList<int>? widths, int columnCount, out GridDeskGrouping grouping)
+        private static bool TryFromWidths(IReadOnlyList<int>? widths, int columnCount, out GridDeskGrouping grouping)
         {
             grouping = Empty(0);
-            if (widths is null or { Count: 0 } || columnCount <= 0)
+            if (widths is null || !HasValidWidths(widths, columnCount))
+                return false;
+
+            grouping = FromWidths(widths, columnCount);
+            return true;
+        }
+
+        private static bool HasValidWidths(IReadOnlyList<int> widths, int columnCount)
+        {
+            if (widths.Count == 0 || columnCount <= 0)
                 return false;
 
             int total = 0;
@@ -152,11 +149,7 @@ namespace SeatFlow.Core.DomainServices
                 if (total > columnCount)
                     return false;
             }
-            if (total != columnCount)
-                return false;
-
-            grouping = FromWidths(widths, columnCount);
-            return true;
+            return total == columnCount;
         }
 
         /// <summary>列号对应的桌号；未分配或越界时返回 0。</summary>
@@ -164,7 +157,7 @@ namespace SeatFlow.Core.DomainServices
         {
             if (column < 1)
                 return 0;
-            if (IsUniform)
+            if (IsUnboundedUniform)
                 return ((column - 1) / _uniformColumnsPerDesk) + 1;
             return column <= _deskNumbersByColumn!.Length ? _deskNumbersByColumn[column - 1] : 0;
         }
@@ -181,11 +174,21 @@ namespace SeatFlow.Core.DomainServices
         {
             if (column < 1)
                 return false;
-            if (IsUniform)
+            if (IsUnboundedUniform)
                 return column % _uniformColumnsPerDesk == 0;
             if (column >= _deskNumbersByColumn!.Length)
                 return false;
             return _deskNumbersByColumn[column - 1] != _deskNumbersByColumn[column];
+        }
+
+        /// <summary>按列号从小到大返回所有桌边界（用于过道候选位置）。</summary>
+        public IEnumerable<int> GetDeskBoundaryColumns()
+        {
+            for (int column = 1; column < ColumnCount; column++)
+            {
+                if (IsDeskBoundaryAfter(column))
+                    yield return column;
+            }
         }
 
         /// <summary>按当前列数适配桌组：缩短时裁掉超出部分，新增列尽量并入末组（上限 6）。</summary>
@@ -193,7 +196,7 @@ namespace SeatFlow.Core.DomainServices
         {
             if (newColumnCount < 0)
                 throw new ArgumentOutOfRangeException(nameof(newColumnCount));
-            if (IsUniform)
+            if (IsUnboundedUniform)
                 return CreateUniform(newColumnCount, _uniformColumnsPerDesk);
             if (newColumnCount == ColumnCount)
                 return this;
@@ -234,40 +237,46 @@ namespace SeatFlow.Core.DomainServices
                 return this;
 
             var widths = new List<int>();
-            int column = 0;
             var deskNumbers = _deskNumbersByColumn!;
-            while (column < deskNumbers.Length)
+            foreach (var (start, end, value) in EnumerateRuns(deskNumbers))
             {
-                int desk = deskNumbers[column];
-                if (desk != 0)
+                int length = end - start;
+                if (value != 0)
                 {
-                    int start = column;
-                    while (column < deskNumbers.Length && deskNumbers[column] == desk)
-                        column++;
-                    widths.Add(column - start);
+                    widths.Add(length);
                     continue;
                 }
 
-                int unassignedStart = column;
-                while (column < deskNumbers.Length && deskNumbers[column] == 0)
-                    column++;
-                int runLength = column - unassignedStart;
-                if (runLength <= MaxColumnsPerDesk)
+                if (length <= MaxColumnsPerDesk)
                 {
-                    widths.Add(runLength);
+                    widths.Add(length);
                 }
                 else
                 {
-                    while (runLength > 0)
+                    while (length > 0)
                     {
-                        int take = Math.Min(2, runLength);
+                        int take = Math.Min(2, length);
                         widths.Add(take);
-                        runLength -= take;
+                        length -= take;
                     }
                 }
             }
 
             return FromWidths(widths, deskNumbers.Length);
+        }
+
+        /// <summary>
+        /// 把当前桌组写入会场元数据（保存前自动补全未分配列，并回填旧版最大桌宽字段）。
+        /// </summary>
+        public void ApplyTo(GridLayoutMetadata metadata)
+        {
+            ArgumentNullException.ThrowIfNull(metadata);
+            if (IsUnboundedUniform)
+                throw new InvalidOperationException("等宽回退桌组不能写回会场元数据。");
+
+            var completed = CompleteUnassignedForSave();
+            metadata.DeskGroupWidths = [.. completed.GroupWidths];
+            metadata.SeatsPerDesk = Math.Max(1, completed.MaxDeskWidth);
         }
 
         /// <summary>把包含指定列的那张桌恢复为未分配列。</summary>
@@ -293,7 +302,7 @@ namespace SeatFlow.Core.DomainServices
         /// <summary>判断区间是否由未分配列组成且不超过单桌上限。</summary>
         public bool CanAssignDeskRange(int startColumn, int endColumn)
         {
-            if (IsUniform || startColumn < 1 || endColumn < startColumn || endColumn > ColumnCount)
+            if (IsUnboundedUniform || startColumn < 1 || endColumn < startColumn || endColumn > ColumnCount)
                 return false;
             if (endColumn - startColumn + 1 > MaxColumnsPerDesk)
                 return false;
@@ -322,55 +331,34 @@ namespace SeatFlow.Core.DomainServices
         /// <summary>按列号返回当前所有桌的区间（未分配列不在结果中）。</summary>
         public IReadOnlyList<GridDeskSpan> GetDeskSpans()
         {
-            if (IsUniform)
+            if (IsUnboundedUniform)
                 return [];
 
             var spans = new List<GridDeskSpan>();
-            var numbers = _deskNumbersByColumn!;
-            int column = 0;
-            while (column < numbers.Length)
-            {
-                int desk = numbers[column];
-                if (desk == 0)
-                {
-                    column++;
-                    continue;
-                }
-
-                int start = column;
-                while (column < numbers.Length && numbers[column] == desk)
-                    column++;
-                spans.Add(new GridDeskSpan(desk, start + 1, column));
-            }
+            foreach (var (start, end, value) in EnumerateRuns(_deskNumbersByColumn!))
+                if (value != 0)
+                    spans.Add(new GridDeskSpan(value, start + 1, end));
             return spans;
         }
 
         /// <summary>校验这是有限列桌组（编辑与保存路径使用）。</summary>
         private void EnsureFinite()
         {
-            if (IsUniform)
+            if (IsUnboundedUniform)
                 throw new InvalidOperationException("等宽回退桌组不支持编辑操作。");
         }
 
         private static GridDeskGrouping CreateFromRawDeskNumbers(int[] rawDeskNumbers)
         {
             var normalized = new int[rawDeskNumbers.Length];
-            int column = 0;
             int nextDesk = 0;
-            while (column < rawDeskNumbers.Length)
+            foreach (var (start, end, value) in EnumerateRuns(rawDeskNumbers))
             {
-                int desk = rawDeskNumbers[column];
-                if (desk == 0)
-                {
-                    column++;
+                if (value == 0)
                     continue;
-                }
 
-                int start = column;
-                while (column < rawDeskNumbers.Length && rawDeskNumbers[column] == desk)
-                    column++;
                 nextDesk++;
-                for (int i = start; i < column; i++)
+                for (int i = start; i < end; i++)
                     normalized[i] = nextDesk;
             }
 
@@ -380,22 +368,24 @@ namespace SeatFlow.Core.DomainServices
         private static int[] ComputeGroupWidths(int[] deskNumbersByColumn)
         {
             var widths = new List<int>();
-            int column = 0;
-            while (column < deskNumbersByColumn.Length)
-            {
-                int desk = deskNumbersByColumn[column];
-                if (desk == 0)
-                {
-                    column++;
-                    continue;
-                }
-
-                int start = column;
-                while (column < deskNumbersByColumn.Length && deskNumbersByColumn[column] == desk)
-                    column++;
-                widths.Add(column - start);
-            }
+            foreach (var (start, end, value) in EnumerateRuns(deskNumbersByColumn))
+                if (value != 0)
+                    widths.Add(end - start);
             return [.. widths];
+        }
+
+        /// <summary>按值切分连续等值区间，返回 [start, end) 与值。</summary>
+        private static IEnumerable<(int Start, int End, int Value)> EnumerateRuns(int[] values)
+        {
+            int column = 0;
+            while (column < values.Length)
+            {
+                int value = values[column];
+                int start = column;
+                while (column < values.Length && values[column] == value)
+                    column++;
+                yield return (start, column, value);
+            }
         }
     }
 

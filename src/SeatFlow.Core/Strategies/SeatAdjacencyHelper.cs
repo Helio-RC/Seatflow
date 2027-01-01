@@ -82,14 +82,14 @@ namespace SeatFlow.Core.Strategies
         /// Grid 布局：同行且位于同一桌组；同一桌组内任意两列互为同桌，不再要求相邻。
         /// 非 Grid 布局委托给 <see cref="AreSeatsAdjacent"/>（LogicalGroup / 几何判定）。
         /// </summary>
-        public static bool AreDeskMates(Seat a, Seat b, GridDeskGrouping deskGrouping)
+        /// <param name="deskGrouping">Grid 座位的实际桌组；非 Grid 布局忽略此参数，可传 null。</param>
+        public static bool AreDeskMates(Seat a, Seat b, GridDeskGrouping? deskGrouping)
         {
             // 非 Grid 布局使用通用 adjacency 判定（LogicalGroup / 几何距离）
             if (a is not GridSeat ga || b is not GridSeat gb)
                 return AreSeatsAdjacent(a, b);
 
-            if (deskGrouping is null)
-                throw new ArgumentNullException(nameof(deskGrouping));
+            ArgumentNullException.ThrowIfNull(deskGrouping);
 
             // 必须同行，且两列属于同一张桌；同组内不要求相邻
             if (ga.Row != gb.Row)

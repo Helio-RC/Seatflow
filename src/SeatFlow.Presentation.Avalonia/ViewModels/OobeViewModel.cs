@@ -87,7 +87,7 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
     private bool _venueDirty;
     private int _venueEditRevision;
     private GridDeskGrouping _deskGrouping =
-        GridDeskGrouping.CreateUniform(VenueLayoutDefaults.GridColumns, VenueLayoutDefaults.GridSeatsPerDesk);
+        VenueLayoutDefaults.CreateDefaultGridGrouping(VenueLayoutDefaults.GridColumns);
     private bool _completed;
     private bool _firstSuccessConsumed;
     private bool _missingDataset;
@@ -990,7 +990,7 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
             VenueName = string.Format(Resources.Venue_NewVenueFmt, _createdVenueId);
             IsExistingVenueReadOnly = false;
             IsEditingExistingVenue = false;
-            _deskGrouping = GridDeskGrouping.CreateUniform(Columns, VenueLayoutDefaults.GridSeatsPerDesk);
+            _deskGrouping = VenueLayoutDefaults.CreateDefaultGridGrouping(Columns);
         }
         finally
         {
@@ -1288,10 +1288,8 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
 
         var grouping = _deskGrouping.AdaptToColumns(Columns);
         var columns = new ObservableCollection<AisleOption>();
-        for (int seatColumn = 1; seatColumn < Columns; seatColumn++)
+        foreach (int seatColumn in grouping.GetDeskBoundaryColumns())
         {
-            if (!grouping.IsDeskBoundaryAfter(seatColumn))
-                continue;
             var option = new AisleOption(
                 string.Format(Resources.Venue_ColAisleFmt, seatColumn),
                 seatColumn,
@@ -1425,8 +1423,7 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
         meta.Rows = Rows;
         meta.Columns = Columns;
         var grouping = _deskGrouping.AdaptToColumns(Columns);
-        meta.DeskGroupWidths = [.. grouping.GroupWidths];
-        meta.SeatsPerDesk = Math.Max(1, grouping.MaxDeskWidth);
+        grouping.ApplyTo(meta);
         meta.AisleWidth = AisleWidth;
         meta.AisleAfterColumns = AisleColumnOptions
             .Where(o => o.IsSelected)

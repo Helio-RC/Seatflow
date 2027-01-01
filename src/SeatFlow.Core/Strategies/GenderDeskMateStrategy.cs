@@ -20,12 +20,12 @@ namespace SeatFlow.Core.Strategies
     /// </remarks>
     public class GenderDeskMateStrategy(
         GenderDeskMateStrategy.GenderDeskMateConfiguration config,
-        ILogger<GenderDeskMateStrategy>? logger = null) : IDependentSeatingStrategy
+        ILogger<GenderDeskMateStrategy>? logger = null)
+        : DeskGroupingAwareStrategy, IDependentSeatingStrategy
     {
         private readonly GenderDeskMateConfiguration _config = config ?? throw new ArgumentNullException(nameof(config));
         private readonly ILogger<GenderDeskMateStrategy> _logger = logger ?? NullLogger<GenderDeskMateStrategy>.Instance;
 
-        private GridDeskGrouping _deskGrouping = GridDeskGrouping.Uniform(2);
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
         public const string DisplayNameConst = "同桌性别搭配";
@@ -50,13 +50,6 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>使用默认配置创建实例。</summary>
         public GenderDeskMateStrategy() : this(new GenderDeskMateConfiguration()) { }
-
-        /// <summary>同步会场实际桌组，用于同桌判定。</summary>
-        public void SetDeskGrouping(GridDeskGrouping grouping)
-            => _deskGrouping = grouping ?? throw new ArgumentNullException(nameof(grouping));
-
-        /// <summary>兼容旧调用：按均匀每桌列数构造桌组。新流程应调用 <see cref="SetDeskGrouping"/>。</summary>
-        public void SetSeatsPerDesk(int count) => _deskGrouping = GridDeskGrouping.Uniform(Math.Max(1, count));
 
         /// <inheritdoc />
         public Task<DependentEvaluationResult> EvaluateAsync(
@@ -88,7 +81,7 @@ namespace SeatFlow.Core.Strategies
                 && !s.IsAvailable
                 && s.OccupantId is not null
                 && !s.IsFixed
-                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, _deskGrouping));
+                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, DeskGrouping));
 
             foreach (var mateSeat in deskMateSeats)
             {

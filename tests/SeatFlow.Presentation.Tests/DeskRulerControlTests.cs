@@ -14,8 +14,6 @@ namespace SeatFlow.Presentation.Tests;
 /// <summary>分桌尺交互：点击两端、拖动、长按拖动与超过上限的拒绝。</summary>
 public class DeskRulerControlTests
 {
-    private const double SidePadding = 12;
-
     private static (Window Window, DeskRulerControl Ruler, List<DeskRulerCommit> Commits) Create(
         int columns,
         GridDeskGrouping grouping)
@@ -26,7 +24,7 @@ public class DeskRulerControlTests
             ColumnCount = columns,
             DeskGrouping = grouping,
             Width = 520,
-            Height = 70,
+            Height = DeskRulerControl.RulerHeight,
         };
         ruler.CommitCommand = new RelayCommand<DeskRulerCommit>(commit =>
         {
@@ -46,8 +44,8 @@ public class DeskRulerControlTests
 
     private static Point CellCenter(Window window, DeskRulerControl ruler, int column, int columns)
     {
-        double left = SidePadding;
-        double right = ruler.Bounds.Width - SidePadding;
+        double left = ruler.SidePadding;
+        double right = ruler.Bounds.Width - ruler.SidePadding;
         double cellWidth = (right - left) / columns;
         var local = new Point(left + ((column - 0.5) * cellWidth), 20);
         return ruler.TranslatePoint(local, window)!.Value;

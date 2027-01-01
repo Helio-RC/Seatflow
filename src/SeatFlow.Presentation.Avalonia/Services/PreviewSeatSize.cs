@@ -37,11 +37,15 @@ public static class PreviewSeatSize
         deskGrouping ??= GridDeskGrouping.Resolve(metadata);
         var intra = metadata.IntraDeskSpacing > 0 ? metadata.IntraDeskSpacing : 12.0;
         var inter = metadata.InterDeskSpacing > 0 ? metadata.InterDeskSpacing : 32.0;
-        var stepX = deskGrouping.MaxDeskWidth > 1 ? Math.Min(intra, inter) : inter;
+        var stepX = GetHorizontalStep(deskGrouping, intra, inter);
         var stepY = metadata.VerticalSpacing > 0 ? metadata.VerticalSpacing : 36.0;
 
         var factorX = Math.Max(1, (SeatWidth / 0.9) / stepX);
         var factorY = Math.Max(1, (SeatHeight / 0.9) / stepY);
         return new GridPreviewMetrics(SeatWidth, SeatHeight, factorX, factorY);
     }
+
+    /// <summary>按是否存在多列桌决定横向基准步进（存在多列桌时取桌内/桌间步进较小值）。</summary>
+    public static double GetHorizontalStep(GridDeskGrouping grouping, double intraDeskSpacing, double interDeskSpacing)
+        => grouping.MaxDeskWidth > 1 ? Math.Min(intraDeskSpacing, interDeskSpacing) : interDeskSpacing;
 }

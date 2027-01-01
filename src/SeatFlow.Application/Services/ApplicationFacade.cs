@@ -279,21 +279,8 @@ namespace SeatFlow.Application.Services
                 frontRowStrategy?.SetFrontRowCount(gridMeta.FrontRowCount);
 
                 var deskGrouping = GridDeskGrouping.Resolve(gridMeta);
-                var deskMate = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<DeskMateStrategy>().FirstOrDefault();
-                deskMate?.SetDeskGrouping(deskGrouping);
-
-                var noRepeat = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<NoRepeatDeskMateStrategy>().FirstOrDefault();
-                noRepeat?.SetDeskGrouping(deskGrouping);
-
-                var genderDeskMate = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<GenderDeskMateStrategy>().FirstOrDefault();
-                genderDeskMate?.SetDeskGrouping(deskGrouping);
-
-                var noDeskMate = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<NoDeskMateStrategy>().FirstOrDefault();
-                noDeskMate?.SetDeskGrouping(deskGrouping);
+                foreach (var strategy in builtInDependents.OfType<DeskGroupingAwareStrategy>())
+                    strategy.SetDeskGrouping(deskGrouping);
             }
             else if (venueLayout?.Metadata is PolarLayoutMetadata polarMeta)
             {

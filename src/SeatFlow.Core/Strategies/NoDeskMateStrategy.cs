@@ -18,12 +18,12 @@ namespace SeatFlow.Core.Strategies
     /// </remarks>
     public class NoDeskMateStrategy(
         NoDeskMateStrategy.NoDeskMateConfiguration config,
-        ILogger<NoDeskMateStrategy>? logger = null) : IDependentSeatingStrategy
+        ILogger<NoDeskMateStrategy>? logger = null)
+        : DeskGroupingAwareStrategy, IDependentSeatingStrategy
     {
         private readonly NoDeskMateConfiguration _config = config ?? throw new ArgumentNullException(nameof(config));
         private readonly ILogger<NoDeskMateStrategy> _logger = logger ?? NullLogger<NoDeskMateStrategy>.Instance;
 
-        private GridDeskGrouping _deskGrouping = GridDeskGrouping.Uniform(2);
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
         public const string DisplayNameConst = "不为同桌";
@@ -48,13 +48,6 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>使用默认配置创建实例。</summary>
         public NoDeskMateStrategy() : this(new NoDeskMateConfiguration()) { }
-
-        /// <summary>同步会场实际桌组，用于同桌判定。</summary>
-        public void SetDeskGrouping(GridDeskGrouping grouping)
-            => _deskGrouping = grouping ?? throw new ArgumentNullException(nameof(grouping));
-
-        /// <summary>兼容旧调用：按均匀每桌列数构造桌组。新流程应调用 <see cref="SetDeskGrouping"/>。</summary>
-        public void SetSeatsPerDesk(int count) => _deskGrouping = GridDeskGrouping.Uniform(Math.Max(1, count));
 
         /// <summary>
         /// 设置搭配组。组内自动去重；少于 2 名有效学生的组被忽略。
@@ -106,7 +99,7 @@ namespace SeatFlow.Core.Strategies
                 && !s.IsAvailable
                 && s.OccupantId is not null
                 && !s.IsFixed
-                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, _deskGrouping));
+                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, DeskGrouping));
 
             foreach (var mateSeat in deskMateSeats)
             {

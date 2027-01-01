@@ -1,3 +1,5 @@
+using SeatFlow.Core.DomainServices;
+
 namespace SeatFlow.Presentation.Avalonia.Services;
 
 /// <summary>
@@ -20,4 +22,8 @@ public static class VenueLayoutDefaults
     public const bool GridHasPodium = true;
     public const double GridPodiumWidth = 100;
     public const double GridPodiumHeight = 40;
+
+    /// <summary>创建默认的均匀桌组（每桌 2 列，尾列单独成桌）。</summary>
+    public static GridDeskGrouping CreateDefaultGridGrouping(int columns)
+        => GridDeskGrouping.CreateUniform(columns, GridSeatsPerDesk);
 }

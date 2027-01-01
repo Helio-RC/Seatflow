@@ -20,13 +20,13 @@ namespace SeatFlow.Core.Strategies
     /// 在随机填充过程中实时检测同桌关系并协调分配，不再依赖预先存在的连续块。
     /// </para>
     /// </remarks>
-    public class DeskMateStrategy(DeskMateConfiguration config, ILogger<DeskMateStrategy>? logger = null, Random? random = null) : IDependentSeatingStrategy
+    public class DeskMateStrategy(DeskMateConfiguration config, ILogger<DeskMateStrategy>? logger = null, Random? random = null)
+        : DeskGroupingAwareStrategy, IDependentSeatingStrategy
     {
         private readonly DeskMateConfiguration _config = config ?? throw new ArgumentNullException(nameof(config));
         private readonly ILogger<DeskMateStrategy> _logger = logger ?? NullLogger<DeskMateStrategy>.Instance;
         private readonly Random _random = random ?? new Random();
         private HashSet<string> _priorAssignedIds = [];
-        private GridDeskGrouping _deskGrouping = GridDeskGrouping.Uniform(2);
 
         /// <summary>获取策略配置对象，供 Application 层读取和修改配置参数。</summary>
         public DeskMateConfiguration Config => _config;
@@ -34,19 +34,18 @@ namespace SeatFlow.Core.Strategies
         /// <summary>使用默认配置创建实例。</summary>
         public DeskMateStrategy() : this(new DeskMateConfiguration()) { }
 
-        /// <summary>同步会场实际桌组，用于同桌判定。</summary>
-        public void SetDeskGrouping(GridDeskGrouping grouping)
+        /// <inheritdoc />
+        public override void SetDeskGrouping(GridDeskGrouping grouping)
         {
-            _deskGrouping = grouping ?? throw new ArgumentNullException(nameof(grouping));
+            base.SetDeskGrouping(grouping);
             _config.SeatsPerDesk = Math.Max(1, grouping.MaxDeskWidth);
         }
 
-        /// <summary>兼容旧调用：按均匀每桌列数构造桌组。新流程应调用 <see cref="SetDeskGrouping"/>。</summary>
-        public void SetSeatsPerDesk(int count)
+        /// <inheritdoc />
+        public override void SetSeatsPerDesk(int count)
         {
-            int width = Math.Max(1, count);
-            _deskGrouping = GridDeskGrouping.Uniform(width);
-            _config.SeatsPerDesk = width;
+            base.SetSeatsPerDesk(count);
+            _config.SeatsPerDesk = Math.Max(1, count);
         }
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
@@ -162,7 +161,7 @@ namespace SeatFlow.Core.Strategies
             }
 
             // 检查 targetSeat 是否与任何组员同桌
-            bool isSameDesk = occupiedSeats.Any(occ => SeatAdjacencyHelper.AreDeskMates(occ, targetSeat, _deskGrouping));
+            bool isSameDesk = occupiedSeats.Any(occ => SeatAdjacencyHelper.AreDeskMates(occ, targetSeat, DeskGrouping));
             if (isSameDesk)
             {
                 _logger.LogDebug("DeskMate：目标座位 {SeatId} 与已分配组员同桌，批准", targetSeat.Id);
@@ -174,7 +173,7 @@ namespace SeatFlow.Core.Strategies
             var candidates = new List<Seat>();
             foreach (var occSeat in occupiedSeats)
             {
-                var matesSeats = emptySeats.Where(e => SeatAdjacencyHelper.AreDeskMates(occSeat, e, _deskGrouping)).ToList();
+                var matesSeats = emptySeats.Where(e => SeatAdjacencyHelper.AreDeskMates(occSeat, e, DeskGrouping)).ToList();
                 candidates.AddRange(matesSeats);
             }
 
@@ -213,7 +212,7 @@ namespace SeatFlow.Core.Strategies
 
             // ── 收集同桌空座和被占座 ──
             var deskSeats = workspace.FindSeats(s =>
-                s.Id != targetSeat.Id && SeatAdjacencyHelper.AreDeskMates(targetSeat, s, _deskGrouping)).ToList();
+                s.Id != targetSeat.Id && SeatAdjacencyHelper.AreDeskMates(targetSeat, s, DeskGrouping)).ToList();
             var deskEmpty = deskSeats.Where(s => s.IsAvailable && !s.IsFixed).ToList();
             var deskOccupied = deskSeats
                 .Where(s => !s.IsAvailable && !s.IsFixed && s.OccupantId is not null)

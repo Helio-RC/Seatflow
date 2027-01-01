@@ -34,8 +34,8 @@ public sealed record DeskRulerCommit(GridDeskGrouping? Grouping, DeskRulerEditEr
 /// </summary>
 public sealed class DeskRulerControl : Control
 {
-    private const double MinCellWidth = 30;
-    private const double RulerHeight = 70;
+    internal const double MinCellWidth = 30;
+    internal const double RulerHeight = 70;
     private const double BlockTop = 7;
     private const double BlockHeight = 28;
     private const double BaselineY = 44;
@@ -109,11 +109,14 @@ public sealed class DeskRulerControl : Control
         set => SetValue(CommitCommandProperty, value);
     }
 
+    /// <summary>刻度左右留白（与 <c>SfSpace3</c> 对齐，供测试定位单元格）。</summary>
+    internal double SidePadding => ResolveDouble("SfSpace3", 12);
+
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         int columns = Math.Max(1, ColumnCount);
-        double sidePadding = ResolveDouble("SfSpace3", 12);
+        double sidePadding = SidePadding;
         double requiredWidth = (sidePadding * 2) + (columns * MinCellWidth);
         double width = !double.IsInfinity(availableSize.Width) && availableSize.Width > requiredWidth
             ? availableSize.Width
@@ -146,7 +149,7 @@ public sealed class DeskRulerControl : Control
     {
         var grouping = DeskGrouping;
         int columns = ColumnCount;
-        double sidePadding = ResolveDouble("SfSpace3", 12);
+        double sidePadding = SidePadding;
         double textSize = ResolveDouble("SfFontXs", 11);
         double radiusSm = ResolveRadius("SfRadiusSm", 5);
         double radiusXs = ResolveRadius("SfRadiusXs", 3);
@@ -156,14 +159,14 @@ public sealed class DeskRulerControl : Control
             return;
 
         double cellWidth = (right - left) / columns;
-        var accent = ResolveBrush("SfAccentBrush", Brushes.DodgerBlue);
-        var accentSoft = ResolveBrush("SfAccentSoftBrush", Brushes.LightBlue);
-        var surface = ResolveBrush("SfSurface2Brush", Brushes.Gainsboro);
-        var border = ResolveBrush("SfBorderBrush", Brushes.Gray);
-        var borderStrong = ResolveBrush("SfBorderStrongBrush", Brushes.DimGray);
-        var text = ResolveBrush("SfTextDimBrush", Brushes.DimGray);
-        var danger = ResolveBrush("SfDangerBrush", Brushes.Firebrick);
-        var dangerSoft = ResolveBrush("SfDangerSoftBrush", Brushes.MistyRose);
+        var accent = ResolveBrush("SfAccentBrush");
+        var accentSoft = ResolveBrush("SfAccentSoftBrush");
+        var surface = ResolveBrush("SfSurface2Brush");
+        var border = ResolveBrush("SfBorderBrush");
+        var borderStrong = ResolveBrush("SfBorderStrongBrush");
+        var text = ResolveBrush("SfTextDimBrush");
+        var danger = ResolveBrush("SfDangerBrush");
+        var dangerSoft = ResolveBrush("SfDangerSoftBrush");
 
         // 未分配的列以虚线格单独显示；已划分区域按整桌色块显示
         for (int column = 1; column <= columns; column++)
@@ -263,24 +266,25 @@ public sealed class DeskRulerControl : Control
         int to = Math.Max(start.Value, end.Value);
         var error = ValidateRange(grouping, from, to);
         var brush = error is null
-            ? ResolveBrush("SfAccentBrush", Brushes.DodgerBlue)
-            : ResolveBrush("SfDangerBrush", Brushes.Firebrick);
+            ? ResolveBrush("SfAccentBrush")
+            : ResolveBrush("SfDangerBrush");
         var fill = error is null
             ? null
-            : ResolveBrush("SfDangerSoftBrush", Brushes.MistyRose);
+            : ResolveBrush("SfDangerSoftBrush");
 
         double x = left + ((from - 1) * cellWidth) + 2;
         double width = Math.Max(1, (to - from + 1) * cellWidth - 4);
+        double radiusSm = ResolveRadius("SfRadiusSm", 5);
         context.DrawRectangle(
             fill,
             new Pen(brush, 2, new DashStyle([4, 3], 0)),
             new Rect(x, BlockTop - 2, width, BlockHeight + 4),
-            ResolveRadius("SfRadiusSm", 5),
-            ResolveRadius("SfRadiusSm", 5));
+            radiusSm,
+            radiusSm);
     }
 
-    private IBrush ResolveBrush(string key, IBrush fallback)
-        => this.TryFindResource(key, out var value) && value is IBrush brush ? brush : fallback;
+    private IBrush ResolveBrush(string key)
+        => this.TryFindResource(key, out var value) && value is IBrush brush ? brush : Brushes.Transparent;
 
     private double ResolveDouble(string key, double fallback)
         => this.TryFindResource(key, out var value) && value is double number ? number : fallback;
@@ -529,7 +533,7 @@ public sealed class DeskRulerControl : Control
         int columns = ColumnCount;
         if (columns <= 0)
             return null;
-        double sidePadding = ResolveDouble("SfSpace3", 12);
+        double sidePadding = SidePadding;
         double left = sidePadding;
         double right = Bounds.Width - sidePadding;
         if (right <= left)

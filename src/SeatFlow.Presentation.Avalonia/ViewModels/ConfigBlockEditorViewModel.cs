@@ -98,16 +98,16 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
     [ObservableProperty]
     public partial bool IsDirty { get; set; }
 
-    /// <summary>每行学生选择器数量。初始值为 StudentPickerCount，SeatsPerDeskFromVenue 时从会场最大桌宽读取。</summary>
+    /// <summary>每行学生选择器数量。初始值为 StudentPickerCount，StudentPickerCountFromVenue 时从会场最大桌宽读取。</summary>
     [ObservableProperty]
-    public partial int SeatsPerDesk { get; set; } = 1;
+    public partial int StudentPickerCount { get; set; } = 1;
 
-    public bool SeatsPerDeskFromVenue => CodeBlock?.SeatsPerDeskFromVenue == true;
+    public bool StudentPickerCountFromVenue => CodeBlock?.StudentPickerCountFromVenue == true;
 
     [RelayCommand]
     private void AddRow()
     {
-        var row = new ConfigBlockRowViewModel(CodeBlock, SeatsPerDesk, Dialog)
+        var row = new ConfigBlockRowViewModel(CodeBlock, StudentPickerCount, Dialog)
         {
             Index = Rows.Count + 1
         };
@@ -147,7 +147,7 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
     {
         CodeBlock = codeBlock;
         StrategyId = strategyId;
-        SeatsPerDesk = Math.Max(1, codeBlock?.StudentPickerCount ?? 1);
+        StudentPickerCount = Math.Max(1, codeBlock?.StudentPickerCount ?? 1);
         AvailableDatasets = new ObservableCollection<DatasetItem>(datasets);
         AvailableVenues = new ObservableCollection<DatasetItem>(venues);
 
@@ -201,7 +201,7 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
         {
             foreach (var row in config.Rows)
             {
-                var vm = ConfigBlockRowViewModel.FromConfigRow(row, CodeBlock, SeatsPerDesk);
+                var vm = ConfigBlockRowViewModel.FromConfigRow(row, CodeBlock, StudentPickerCount);
                 vm.PropertyChanged += (_, _) => IsDirty = true;
                 WireRowStudentPickers(vm);
                 Rows.Add(vm);
@@ -234,18 +234,18 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
         var layout = await _facade.LoadVenueAsync(SelectedVenue.Id, ct);
         if (layout is null) return;
 
-        // 学生选择器数量按会场最大桌宽动态更新（仅 DeskMate：SeatsPerDeskFromVenue=true）
-        if (SeatsPerDeskFromVenue && layout.Metadata is GridLayoutMetadata gridMeta)
+        // 学生选择器数量按会场最大桌宽动态更新（仅 DeskMate：StudentPickerCountFromVenue=true）
+        if (StudentPickerCountFromVenue && layout.Metadata is GridLayoutMetadata gridMeta)
         {
             var newSize = Math.Max(1, GridDeskGrouping.Resolve(gridMeta).MaxDeskWidth);
-            if (SeatsPerDesk != newSize)
+            if (StudentPickerCount != newSize)
             {
                 if (Rows.Count > 0)
                 {
                     Rows.Clear();
                     IsDirty = true;
                 }
-                SeatsPerDesk = newSize;
+                StudentPickerCount = newSize;
             }
         }
 
@@ -405,7 +405,7 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
 }
 
 /// <summary>
-/// 单个配置行的 ViewModel。支持按 SeatsPerDesk 动态数量的 StudentPicker。
+/// 单个配置行的 ViewModel。支持按 StudentPickerCount 动态数量的 StudentPicker。
 /// </summary>
 public partial class ConfigBlockRowViewModel : ObservableObject
 {
@@ -417,10 +417,10 @@ public partial class ConfigBlockRowViewModel : ObservableObject
     /// <summary>待定多选成员（Values["members"]），在 LoadStudents 完成后自动应用。</summary>
     private List<string>? _pendingMultiSelection;
 
-    public ConfigBlockRowViewModel(StrategyCodeBlock? codeBlock, int seatsPerDesk = 1, IDialogService? dialog = null)
+    public ConfigBlockRowViewModel(StrategyCodeBlock? codeBlock, int studentPickerCount = 1, IDialogService? dialog = null)
     {
         CodeBlock = codeBlock;
-        SeatsPerDesk = seatsPerDesk;
+        StudentPickerCount = studentPickerCount;
         SeatPicker = new SeatPositionPickerViewModel(dialog);
         if (codeBlock?.StudentPickerMultiSelect == true)
         {
@@ -428,7 +428,7 @@ public partial class ConfigBlockRowViewModel : ObservableObject
         }
         else
         {
-            for (int i = 0; i < seatsPerDesk; i++)
+            for (int i = 0; i < studentPickerCount; i++)
             {
                 var sp = new StudentPickerViewModel(dialog);
                 sp.PropertyChanged += OnStudentPickerPropertyChanged;
@@ -522,9 +522,9 @@ public partial class ConfigBlockRowViewModel : ObservableObject
 
     [ObservableProperty]
     public partial int Index { get; set; }
-    public int SeatsPerDesk { get; }
+    public int StudentPickerCount { get; }
 
-    /// <summary>动态数量的学生选择器（由 SeatsPerDesk 决定）。</summary>
+    /// <summary>动态数量的学生选择器（由 StudentPickerCount 决定）。</summary>
     public ObservableCollection<StudentPickerViewModel> StudentPickers { get; } = [];
 
     public SeatPositionPickerViewModel SeatPicker { get; }
@@ -588,9 +588,9 @@ public partial class ConfigBlockRowViewModel : ObservableObject
         _pendingSelections = null;
     }
 
-    public static ConfigBlockRowViewModel FromConfigRow(StrategyConfigRow row, StrategyCodeBlock? codeBlock, int seatsPerDesk = 1)
+    public static ConfigBlockRowViewModel FromConfigRow(StrategyConfigRow row, StrategyCodeBlock? codeBlock, int studentPickerCount = 1)
     {
-        var vm = new ConfigBlockRowViewModel(codeBlock, seatsPerDesk)
+        var vm = new ConfigBlockRowViewModel(codeBlock, studentPickerCount)
         {
             Index = row.Index,
             CustomValues = row.Values ?? []

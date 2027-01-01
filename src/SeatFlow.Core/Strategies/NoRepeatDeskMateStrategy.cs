@@ -27,7 +27,8 @@ namespace SeatFlow.Core.Strategies
     /// </remarks>
     public class NoRepeatDeskMateStrategy(
         NoRepeatDeskMateConfiguration config,
-        ILogger<NoRepeatDeskMateStrategy>? logger = null) : IDependentSeatingStrategy
+        ILogger<NoRepeatDeskMateStrategy>? logger = null)
+        : DeskGroupingAwareStrategy, IDependentSeatingStrategy
     {
         private readonly NoRepeatDeskMateConfiguration _config = config ?? throw new ArgumentNullException(nameof(config));
         private readonly ILogger<NoRepeatDeskMateStrategy> _logger = logger ?? NullLogger<NoRepeatDeskMateStrategy>.Instance;
@@ -37,8 +38,6 @@ namespace SeatFlow.Core.Strategies
         /// 支持双向 O(1) 查找。
         /// </summary>
         private readonly HashSet<(string A, string B)> _pastDeskMatePairs = [];
-
-        private GridDeskGrouping _deskGrouping = GridDeskGrouping.Uniform(2);
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
         public const string DisplayNameConst = "同桌不重复";
@@ -63,13 +62,6 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>使用默认配置创建实例。</summary>
         public NoRepeatDeskMateStrategy() : this(new NoRepeatDeskMateConfiguration()) { }
-
-        /// <summary>同步会场实际桌组，用于同桌判定。</summary>
-        public void SetDeskGrouping(GridDeskGrouping grouping)
-            => _deskGrouping = grouping ?? throw new ArgumentNullException(nameof(grouping));
-
-        /// <summary>兼容旧调用：按均匀每桌列数构造桌组。新流程应调用 <see cref="SetDeskGrouping"/>。</summary>
-        public void SetSeatsPerDesk(int count) => _deskGrouping = GridDeskGrouping.Uniform(Math.Max(1, count));
 
         /// <summary>
         /// 设置过去的同桌对。由 <c>NoRepeatDeskMateHistoryLoader</c> 在管道执行前调用。
@@ -146,7 +138,7 @@ namespace SeatFlow.Core.Strategies
                 && !s.IsAvailable
                 && s.OccupantId is not null
                 && !s.IsFixed
-                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, _deskGrouping));
+                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, DeskGrouping));
 
             // 5. 检查是否有历史同桌在同一桌
             foreach (var occSeat in adjacentOccupied)

@@ -2162,24 +2162,6 @@
   <data name="Venue_DeskGroupingTooltip" xml:space="preserve">
     <value>鼠标按住拖动或触屏长按后拖动来划出一桌；也可依次点击区间两端。单桌最多 6 列。</value>
   </data>
-  <data name="Venue_DeskInnerSpacing" xml:space="preserve">
-    <value>桌内间距</value>
-  </data>
-  <data name="Venue_DeskInnerSpacingTooltip" xml:space="preserve">
-    <value>同桌内相邻座位间距（像素），4-200。</value>
-  </data>
-  <data name="Venue_DeskSize" xml:space="preserve">
-    <value>每桌人数</value>
-  </data>
-  <data name="Venue_DeskSizeTooltip" xml:space="preserve">
-    <value>每张桌子的座位数，1-6。通常为 2。</value>
-  </data>
-  <data name="Venue_DeskSpacing" xml:space="preserve">
-    <value>桌间距</value>
-  </data>
-  <data name="Venue_DeskSpacingTooltip" xml:space="preserve">
-    <value>相邻桌之间的间距（像素），4-400。</value>
-  </data>
   <data name="Venue_DisabledSeats" xml:space="preserve">
     <value>添加禁用座位</value>
   </data>

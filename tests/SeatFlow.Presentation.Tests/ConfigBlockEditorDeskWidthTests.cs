@@ -11,16 +11,6 @@ namespace SeatFlow.Presentation.Tests;
 /// <summary>同桌分组策略的学生选择框数量按会场最大桌宽更新。</summary>
 public class ConfigBlockEditorDeskWidthTests
 {
-    private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 3000)
-    {
-        var started = Environment.TickCount64;
-        while (!condition() && Environment.TickCount64 - started < timeoutMs)
-            await Task.Delay(15);
-
-        if (!condition())
-            throw new TimeoutException($"等待条件超时（{timeoutMs}ms）");
-    }
-
     [AvaloniaFact]
     public async Task 选择会场_选择框数量使用最大桌宽()
     {
@@ -47,7 +37,7 @@ public class ConfigBlockEditorDeskWidthTests
             {
                 DataType = StrategyDataType.Both,
                 ShowVenuePicker = true,
-                SeatsPerDeskFromVenue = true,
+                StudentPickerCountFromVenue = true,
                 StudentPickerCount = 2,
             },
             "DeskMate",
@@ -56,7 +46,7 @@ public class ConfigBlockEditorDeskWidthTests
 
         editor.SelectedVenue = editor.AvailableVenues[0];
 
-        await WaitUntilAsync(() => editor.SeatsPerDesk == 3);
-        editor.SeatsPerDesk.Should().Be(3, "最大桌宽为 3 列");
+        await VenueTestHarness.WaitUntilAsync(() => editor.StudentPickerCount == 3);
+        editor.StudentPickerCount.Should().Be(3, "最大桌宽为 3 列");
     }
 }

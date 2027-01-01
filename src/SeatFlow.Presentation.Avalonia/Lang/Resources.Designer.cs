@@ -720,12 +720,6 @@ public class Resources
     public static string Venue_DeskGroupingOverlap => ResourceManager.GetString("Venue_DeskGroupingOverlap", Culture)!;
     public static string Venue_DeskGroupingTooWide => ResourceManager.GetString("Venue_DeskGroupingTooWide", Culture)!;
     public static string Venue_DeskGroupingTooltip => ResourceManager.GetString("Venue_DeskGroupingTooltip", Culture)!;
-    public static string Venue_DeskInnerSpacing => ResourceManager.GetString("Venue_DeskInnerSpacing", Culture)!;
-    public static string Venue_DeskInnerSpacingTooltip => ResourceManager.GetString("Venue_DeskInnerSpacingTooltip", Culture)!;
-    public static string Venue_DeskSize => ResourceManager.GetString("Venue_DeskSize", Culture)!;
-    public static string Venue_DeskSizeTooltip => ResourceManager.GetString("Venue_DeskSizeTooltip", Culture)!;
-    public static string Venue_DeskSpacing => ResourceManager.GetString("Venue_DeskSpacing", Culture)!;
-    public static string Venue_DeskSpacingTooltip => ResourceManager.GetString("Venue_DeskSpacingTooltip", Culture)!;
     public static string Venue_DisabledSeats => ResourceManager.GetString("Venue_DisabledSeats", Culture)!;
     public static string Venue_DisabledSeatsClear => ResourceManager.GetString("Venue_DisabledSeatsClear", Culture)!;
     public static string Venue_DisabledSeatsClearTooltip => ResourceManager.GetString("Venue_DisabledSeatsClearTooltip", Culture)!;

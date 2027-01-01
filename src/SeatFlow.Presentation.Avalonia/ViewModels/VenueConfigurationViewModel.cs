@@ -146,7 +146,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     /// <summary>当前编辑中的同桌分组（可含未分配列；保存时自动补全）。</summary>
     [ObservableProperty]
     public partial GridDeskGrouping GridDeskGroups { get; set; } =
-        GridDeskGrouping.CreateUniform(VenueLayoutDefaults.GridColumns, VenueLayoutDefaults.GridSeatsPerDesk);
+        VenueLayoutDefaults.CreateDefaultGridGrouping(VenueLayoutDefaults.GridColumns);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasGridDeskGroupingError))]
@@ -1506,8 +1506,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             case LayoutType.Grid:
                 var meta = BuildGridMetadata(
                     emptyPositionsOverride: null,
-                    deskGroupingOverride: gridDeskGrouping,
-                    writeDeskGrouping: true);
+                    deskGroupingOverride: gridDeskGrouping);
                 layout = GridLayoutBuilder.BuildGrid(meta);
                 // 按位置匹配旧座位 ID，避免快照中 assignment 引用失效
                 if (_existingGridSeatMap is { Count: > 0 } map)
@@ -1642,15 +1641,12 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
     private GridLayoutMetadata BuildGridMetadata(
         List<GridPosition>? emptyPositionsOverride = null,
-        GridDeskGrouping? deskGroupingOverride = null,
-        bool writeDeskGrouping = false)
+        GridDeskGrouping? deskGroupingOverride = null)
     {
         var columnRowCounts = ParseIntList(GridColumnRowCountsSpec);
         var grouping = (deskGroupingOverride ?? GridDeskGroups).AdaptToColumns(GridColumns);
-        if (writeDeskGrouping)
-            grouping = grouping.CompleteUnassignedForSave();
 
-        return new GridLayoutMetadata
+        var metadata = new GridLayoutMetadata
         {
             Rows = GridRows,
             Columns = GridColumns,
@@ -1658,8 +1654,6 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             VerticalSpacing = GridVerticalSpacing,
             OriginX = GridOriginX,
             OriginY = GridOriginY,
-            SeatsPerDesk = Math.Max(1, grouping.MaxDeskWidth),
-            DeskGroupWidths = writeDeskGrouping ? [.. grouping.GroupWidths] : [],
             IntraDeskSpacing = GridIntraDeskSpacing,
             InterDeskSpacing = GridInterDeskSpacing,
             AisleAfterColumns = ParseIntList(GridAisleAfterColumns),
@@ -1675,6 +1669,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 ?? FilterGridEmptyPositions(
                     ParseGridEmptyPositions(GridEmptyPositionsSpec), GridColumns, GridRows, columnRowCounts)
         };
+        grouping.ApplyTo(metadata);
+        return metadata;
     }
 
     private PolarLayoutMetadata BuildPolarMetadata(List<PolarRingAngle>? emptyPositionsOverride = null)
@@ -1710,10 +1706,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
         // 列过道选项：按当前实际桌边界生成，标签取「第 N 列后」，tooltip 保留完整区间语义
         var colTargets = new List<(string Label, int SeatColumn, string ToolTip)>();
-        for (int seatCol = 1; seatCol < GridColumns; seatCol++)
+        foreach (int seatCol in GridDeskGroups.GetDeskBoundaryColumns())
         {
-            if (!GridDeskGroups.IsDeskBoundaryAfter(seatCol))
-                continue;
             colTargets.Add((
                 string.Format(Resources.Venue_ColAisleFmt, seatCol),
                 seatCol,
@@ -1969,7 +1963,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         GridVerticalSpacing = VenueLayoutDefaults.GridVerticalSpacing;
         GridOriginX = VenueLayoutDefaults.GridOriginX;
         GridOriginY = VenueLayoutDefaults.GridOriginY;
-        GridDeskGroups = GridDeskGrouping.CreateUniform(GridColumns, VenueLayoutDefaults.GridSeatsPerDesk);
+        GridDeskGroups = VenueLayoutDefaults.CreateDefaultGridGrouping(GridColumns);
         GridDeskGroupingError = null;
         GridIntraDeskSpacing = VenueLayoutDefaults.GridIntraDeskSpacing;
         GridInterDeskSpacing = VenueLayoutDefaults.GridInterDeskSpacing;
