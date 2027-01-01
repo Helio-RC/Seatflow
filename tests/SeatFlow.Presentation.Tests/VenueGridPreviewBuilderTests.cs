@@ -1,4 +1,5 @@
 using FluentAssertions;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Presentation.Avalonia.Controls;
 using SeatFlow.Presentation.Avalonia.Services;
@@ -68,6 +69,44 @@ public class VenueGridPreviewBuilderTests
         double dy = movedSeat.Y - rawSeat.Y;
         doorOverlay.X.Should().BeApproximately((10 * geometry.FactorX) + dx, 0.001);
         doorOverlay.Y.Should().BeApproximately((20 * geometry.FactorY) + dy, 0.001);
+    }
+
+    [Fact]
+    public void Build_编辑态未分配列不生成座位预览()
+    {
+        var meta = new GridLayoutMetadata
+        {
+            Rows = 2,
+            Columns = 8,
+            DeskGroupWidths = [2, 2, 2, 2],
+            IntraDeskSpacing = 12,
+            InterDeskSpacing = 32,
+        };
+        var grouping = GridDeskGrouping.FromWidths([2, 2, 2, 2], 8)
+            .UnassignDeskAtColumn(5);
+
+        var snapshot = VenueGridPreviewBuilder.Build(meta, null, null, grouping, out _);
+
+        snapshot.Seats.Should().HaveCount(12, "第 5-6 列在编辑态未分配，不应生成座位");
+        snapshot.Seats.Should().NotContain(s => s.Column == 5 || s.Column == 6);
+    }
+
+    [Fact]
+    public void Build_桌号按实际分组显示()
+    {
+        var meta = new GridLayoutMetadata
+        {
+            Rows = 1,
+            Columns = 8,
+            DeskGroupWidths = [1, 2, 3, 2],
+            IntraDeskSpacing = 12,
+            InterDeskSpacing = 32,
+        };
+
+        var snapshot = VenueGridPreviewBuilder.Build(meta);
+
+        snapshot.Seats.Single(s => s.Column == 4).SeatLabel.Should().Be("R1C4 (桌3)");
+        snapshot.Seats.Single(s => s.Column == 7).SeatLabel.Should().Be("R1C7 (桌4)");
     }
 
     [Fact]

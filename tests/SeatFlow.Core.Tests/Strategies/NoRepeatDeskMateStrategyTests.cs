@@ -275,4 +275,23 @@ public class NoRepeatDeskMateStrategyTests
             ws, s1, seats[0], StrategyTestHelpers.CreateContext(rerollCount: 0, maxRerolls: 10), CancellationToken.None);
         result.Approved.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task EvaluateAsync_三列桌最左与最右仍判为同桌()
+    {
+        var s1 = new Student { Id = "s1", Name = "s1" };
+        var s2 = new Student { Id = "s2", Name = "s2" };
+        var seats = StrategyTestHelpers.CreateGridSeats((1, 1), (1, 3));
+        var ws = new SeatingWorkspace([s1, s2], [.. seats.Cast<Seat>()]);
+        ws.TryAssignSeat(seats[1].Id, s2.Id, out _);
+
+        var strategy = new NoRepeatDeskMateStrategy();
+        strategy.SetDeskGrouping(GridDeskGrouping.FromWidths([3], 3));
+        strategy.SetPastDeskMatePairs([("s1", "s2")]);
+
+        var result = await strategy.EvaluateAsync(
+            ws, s1, seats[0], StrategyTestHelpers.CreateContext(rerollCount: 0, maxRerolls: 10), CancellationToken.None);
+
+        result.Approved.Should().BeFalse();
+    }
 }

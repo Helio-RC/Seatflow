@@ -2138,6 +2138,21 @@ Current seating will be overwritten.</value>
   <data name="Venue_DeskConfig" xml:space="preserve">
     <value>Desk configuration</value>
   </data>
+  <data name="Venue_DeskGrouping" xml:space="preserve">
+    <value>Desk grouping</value>
+  </data>
+  <data name="Venue_DeskGroupingHint" xml:space="preserve">
+    <value>One cell per column; consecutive cells form a desk. Click a desk to unassign it. Unassigned columns are completed automatically on save.</value>
+  </data>
+  <data name="Venue_DeskGroupingOverlap" xml:space="preserve">
+    <value>Select unassigned columns only; click an existing desk to unassign it first.</value>
+  </data>
+  <data name="Venue_DeskGroupingTooWide" xml:space="preserve">
+    <value>A desk can span at most 6 columns; the selection was cancelled.</value>
+  </data>
+  <data name="Venue_DeskGroupingTooltip" xml:space="preserve">
+    <value>Drag to draw a desk (long-press first on touch), or tap both ends in turn. A desk can span at most 6 columns.</value>
+  </data>
   <data name="Venue_DeskInnerSpacing" xml:space="preserve">
     <value>Inner desk spacing</value>
   </data>

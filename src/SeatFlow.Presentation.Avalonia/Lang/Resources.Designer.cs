@@ -715,6 +715,11 @@ public class Resources
     public static string Venue_DeleteVenue => ResourceManager.GetString("Venue_DeleteVenue", Culture)!;
     public static string Venue_DeletedFmt => ResourceManager.GetString("Venue_DeletedFmt", Culture)!;
     public static string Venue_DeskConfig => ResourceManager.GetString("Venue_DeskConfig", Culture)!;
+    public static string Venue_DeskGrouping => ResourceManager.GetString("Venue_DeskGrouping", Culture)!;
+    public static string Venue_DeskGroupingHint => ResourceManager.GetString("Venue_DeskGroupingHint", Culture)!;
+    public static string Venue_DeskGroupingOverlap => ResourceManager.GetString("Venue_DeskGroupingOverlap", Culture)!;
+    public static string Venue_DeskGroupingTooWide => ResourceManager.GetString("Venue_DeskGroupingTooWide", Culture)!;
+    public static string Venue_DeskGroupingTooltip => ResourceManager.GetString("Venue_DeskGroupingTooltip", Culture)!;
     public static string Venue_DeskInnerSpacing => ResourceManager.GetString("Venue_DeskInnerSpacing", Culture)!;
     public static string Venue_DeskInnerSpacingTooltip => ResourceManager.GetString("Venue_DeskInnerSpacingTooltip", Culture)!;
     public static string Venue_DeskSize => ResourceManager.GetString("Venue_DeskSize", Culture)!;

@@ -1,3 +1,4 @@
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 
 namespace SeatFlow.Core.Strategies
@@ -78,29 +79,23 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>
         /// 判断两个座位是否属于同一桌（同桌）。
-        /// Grid 布局：同行、相邻列、同一 SeatsPerDesk 分组。
+        /// Grid 布局：同行且位于同一桌组；同一桌组内任意两列互为同桌，不再要求相邻。
         /// 非 Grid 布局委托给 <see cref="AreSeatsAdjacent"/>（LogicalGroup / 几何判定）。
         /// </summary>
-        public static bool AreDeskMates(Seat a, Seat b, int seatsPerDesk)
+        public static bool AreDeskMates(Seat a, Seat b, GridDeskGrouping deskGrouping)
         {
             // 非 Grid 布局使用通用 adjacency 判定（LogicalGroup / 几何距离）
             if (a is not GridSeat ga || b is not GridSeat gb)
                 return AreSeatsAdjacent(a, b);
 
-            // 必须同行且相邻列
-            if (ga.Row != gb.Row || Math.Abs(ga.Column - gb.Column) != 1)
+            if (deskGrouping is null)
+                throw new ArgumentNullException(nameof(deskGrouping));
+
+            // 必须同行，且两列属于同一张桌；同组内不要求相邻
+            if (ga.Row != gb.Row)
                 return false;
 
-            // 检查同桌边界：同一桌的座位必须在同一个 SeatsPerDesk 分组内
-            if (seatsPerDesk > 1)
-            {
-                int deskA = (ga.Column - 1) / seatsPerDesk;
-                int deskB = (gb.Column - 1) / seatsPerDesk;
-                if (deskA != deskB)
-                    return false;
-            }
-
-            return true;
+            return deskGrouping.AreColumnsInSameDesk(ga.Column, gb.Column);
         }
     }
 }

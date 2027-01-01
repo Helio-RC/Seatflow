@@ -44,6 +44,40 @@ public class SeatGeometryHelperTests
     }
 
     [Fact]
+    public void GetPosition_GridSeat_按实际桌组边界计算横向步进()
+    {
+        var meta = new GridLayoutMetadata
+        {
+            Columns = 8,
+            DeskGroupWidths = [1, 2, 3, 2],
+            IntraDeskSpacing = 10,
+            InterDeskSpacing = 30,
+            OriginX = 0,
+            OriginY = 0,
+        };
+
+        // 分组：1 | 2-3 | 4-6 | 7-8；第 4 列在桌 3 首列，第 7 列在桌 4 首列
+        SeatGeometryHelper.GetPosition(new GridSeat { Row = 1, Column = 4 }, meta).X.Should().Be(70.0);
+        SeatGeometryHelper.GetPosition(new GridSeat { Row = 1, Column = 7 }, meta).X.Should().Be(120.0);
+    }
+
+    [Fact]
+    public void GetPosition_GridSeat_桌内非相邻列仍使用桌内间距()
+    {
+        var meta = new GridLayoutMetadata
+        {
+            Columns = 3,
+            DeskGroupWidths = [3],
+            IntraDeskSpacing = 10,
+            InterDeskSpacing = 30,
+            OriginX = 0,
+            OriginY = 0,
+        };
+
+        SeatGeometryHelper.GetPosition(new GridSeat { Row = 1, Column = 3 }, meta).X.Should().Be(20.0);
+    }
+
+    [Fact]
     public void GetPosition_PolarSeat_ShouldConvertToCartesian()
     {
         var seat = new PolarSeat { Radius = 2.0, AngleDegrees = 90 };

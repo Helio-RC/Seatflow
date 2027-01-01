@@ -131,6 +131,11 @@ public class ClassroomLayoutDefinition
 目前用于门名称，`null` 时不写出；旧会场没有该字段时由界面回退为「门 N」。门的 `Obstacle.Id`
 在会场页保存时与列表项 Id 往返复用；Grid/Polar 的门位置仍使用既有元数据坐标语义。
 
+Grid 同桌分组由 `GridLayoutMetadata.DeskGroupWidths` 按从左到右的每桌列数保存（单桌 1-6 列，
+如 `[1, 2, 3, 2]` 表示 `1｜2-3｜4-6｜7-8`）；缺失该字段时由旧 `SeatsPerDesk` 均匀回退。
+`GridDeskGrouping` 统一解析桌号、桌边界与最大桌宽；Grid 同桌判定统一为「同行且同一实际桌组」，
+同组任意两人互为同桌。
+
 3.4 座位快照（SeatingSnapshot）
 
 用于历史版本管理与回滚。
@@ -188,7 +193,7 @@ public interface IDependentSeatingStrategy
 依次调用依赖策略的 `EvaluateAsync`。返回三种结果：
 - **Approve**：批准分配
 - **Reject**：请求重掷（尝试其他座位）
-- **Handled**：已自行完成分配（含连携修改相邻座位），RandomFill 跳过 TryAssignSeat
+- **Handled**：已自行完成分配（含连携修改同桌座位），RandomFill 跳过 TryAssignSeat
 
 `IRandomFillContext` 提供 `RerollCount`、`MaxRerolls` 以及 `LogWarning`/`LogError` 方法。
 
@@ -229,7 +234,7 @@ Handled 后仍继续运行后续依赖策略以供检查/警告。
     └─ 内部上下文 (依赖策略按 Priority 降序) →
        DeskMate(50)               ← 检查同桌关系，协调同行分配（连携修改/腾挪）
        GenderRestrictedSeat(45)   ← 检查性别限制，不匹配时重定向
-       NoRepeatDeskMate(40)       ← 检查相邻已占座是否与历史同桌重复，重复则重掷
+       NoRepeatDeskMate(40)       ← 检查同桌已占座是否与历史同桌重复，重复则重掷
   Defrag(0)            ← 最后执行："扫地僧"碎片整理，后排无约束学生前移
 ```
 
@@ -262,7 +267,7 @@ public class StrategyExecutionPipeline
 | FixedSeatStrategy | 100 | 独立 | 最先执行，锁定固定座位（IsFixed=true），后续策略的 GetEmptySeats() 自动排除 |
 | HeightPriorityStrategy | 60 | 独立 | 身高从矮到高优先填充前排（网格最小行/环形最内圈/自由点最小行）；未填身高的学生不参与，由后续策略兜底 |
 | FrontRowRotationStrategy | 50 | 独立 | 在非固定空座中识别前排，按需求分数选出学生后 Fisher-Yates 洗牌，随机分布在各列 |
-| DeskMateStrategy | 50 (context) | 依赖 | 在 RandomFill 中协调同桌组分配，同行+邻列+同 SeatsPerDesk 分组为同桌；可腾挪 RandomFill 已分配学生但不移动前序策略安置者 |
+| DeskMateStrategy | 50 (context) | 依赖 | 在 RandomFill 中协调同桌组分配，同行且同一实际桌组（组内任意两人互为同桌）；可腾挪 RandomFill 已分配学生但不移动前序策略安置者 |
 | GenderRestrictedSeatStrategy | 45 (context) | 依赖 | 在 RandomFill 中检查座位性别限制；不匹配时优先重定向到匹配性别的受限空座（减少无效重掷），无可用时请求重掷，耗尽则强制分配 |
 | GenderDeskMateStrategy | 44 (context) | 依赖 | 在 RandomFill 中检查同桌两人的性别组合；默认男女搭配，可切换同性同桌；性别未填写不判定；不符时重掷，耗尽则强制分配 |
 | NoDeskMateStrategy | 42 (context) | 依赖 | 「不为同桌」：配置若干搭配组（多选选择器，成员存 Values["members"]），同组任意两人不互为同桌；组内去重、跨组并集；不符时重掷，耗尽则强制分配 |
@@ -299,11 +304,11 @@ messages[]             ← 策略执行消息 i18n 模板（{ "zh-CN": "{0}...",
 UI 层通过 `LocalizeHelper.Resolve(dict)` 按 `CurrentUICulture` 解析。
 
 **DeskMate（依赖策略，在 RandomFill 上下文中执行）特有：** `isIndependent: false`, `dataType: "Both"`, `showSeatPosition: false`, `preventDuplicateInRow: true`。
-每行 StudentPicker 数量由会场 `GridLayoutMetadata.SeatsPerDesk` 动态决定，
-会场变更导致 `SeatsPerDesk` 不匹配时自动清除旧配置行。
+每行 StudentPicker 数量由会场实际桌组的最大桌宽动态决定，
+最大桌宽变化时自动清除旧配置行。
 同行内多个学生选择器互相排除已选学生（同对防重复）。
 作为依赖策略，DeskMate 在 RandomFill 随机分配时评估每个 (student, seat) 对：
-检查同桌关系，寻找相邻空座进行连携分配，必要时请求重掷。
+检查同桌关系，寻找同组空座进行连携分配，必要时请求重掷。
 
 **FixedSeat 特有：** `preventDuplicateAcrossRows: true`。
 跨所有行的学生选择器互相排除已选学生（全局防重复），确保一个学生只能固定在一个座位。

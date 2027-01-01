@@ -1,4 +1,5 @@
 using System;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 
 namespace SeatFlow.Presentation.Avalonia.Services;
@@ -31,12 +32,12 @@ public static class PreviewSeatSize
     public const double SeatHeight = 23;
 
     /// <summary>按网格步进计算座位尺寸与坐标放大系数（步进小于座位时按比例放大坐标）。</summary>
-    public static GridPreviewMetrics ForGrid(GridLayoutMetadata metadata)
+    public static GridPreviewMetrics ForGrid(GridLayoutMetadata metadata, GridDeskGrouping? deskGrouping = null)
     {
+        deskGrouping ??= GridDeskGrouping.Resolve(metadata);
         var intra = metadata.IntraDeskSpacing > 0 ? metadata.IntraDeskSpacing : 12.0;
         var inter = metadata.InterDeskSpacing > 0 ? metadata.InterDeskSpacing : 32.0;
-        var seatsPerDesk = metadata.SeatsPerDesk > 0 ? metadata.SeatsPerDesk : 1;
-        var stepX = seatsPerDesk > 1 ? Math.Min(intra, inter) : inter;
+        var stepX = deskGrouping.MaxDeskWidth > 1 ? Math.Min(intra, inter) : inter;
         var stepY = metadata.VerticalSpacing > 0 ? metadata.VerticalSpacing : 36.0;
 
         var factorX = Math.Max(1, (SeatWidth / 0.9) / stepX);

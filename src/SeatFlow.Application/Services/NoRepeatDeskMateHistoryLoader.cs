@@ -1,3 +1,4 @@
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Providers;
 using SeatFlow.Core.Strategies;
@@ -78,7 +79,7 @@ namespace SeatFlow.Application.Services
 
         /// <summary>
         /// 从单个快照中提取同桌对。
-        /// 对每个几何相邻且桌边界匹配的座位对，若两个座位均有分配且学生存在于当前工作区，
+        /// 对每个同一桌组内的座位对，若两个座位均有分配且学生存在于当前工作区，
         /// 则记录为同桌对。
         /// </summary>
         private HashSet<(string, string)> ExtractDeskMatePairsFromSnapshot(
@@ -110,19 +111,20 @@ namespace SeatFlow.Application.Services
                 return [];
             }
 
-            // 从布局元数据读取 SeatsPerDesk
-            int seatsPerDesk = layout.Metadata is GridLayoutMetadata gm ? gm.SeatsPerDesk : 2;
-            if (seatsPerDesk < 1) seatsPerDesk = 1;
+            // 从布局元数据解析实际桌组；非 Grid 布局沿用通用邻接判定，分组参数不参与
+            var deskGrouping = layout.Metadata is GridLayoutMetadata gm
+                ? GridDeskGrouping.Resolve(gm)
+                : GridDeskGrouping.Empty(0);
 
             var seats = layout.Seats;
             var pairs = new HashSet<(string, string)>();
 
-            // 遍历所有座位对，找出桌边界感知的相邻座位
+            // 遍历所有座位对，找出同一实际桌组的同桌座位
             for (int i = 0; i < seats.Count; i++)
             {
                 for (int j = i + 1; j < seats.Count; j++)
                 {
-                    if (!SeatAdjacencyHelper.AreDeskMates(seats[i], seats[j], seatsPerDesk))
+                    if (!SeatAdjacencyHelper.AreDeskMates(seats[i], seats[j], deskGrouping))
                         continue;
 
                     var occA = snapshot.SeatAssignments.GetValueOrDefault(seats[i].Id);

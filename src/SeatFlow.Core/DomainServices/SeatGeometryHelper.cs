@@ -16,11 +16,14 @@ namespace SeatFlow.Core.DomainServices
         /// <param name="metadata">布局元数据，必须与座位类型匹配。</param>
         /// <returns>物理坐标 (X, Y)。</returns>
         /// <exception cref="ArgumentException">座位类型不支持或元数据不匹配时抛出。</exception>
-        public static (double X, double Y) GetPosition(Seat seat, LayoutMetadata metadata)
+        public static (double X, double Y) GetPosition(
+            Seat seat,
+            LayoutMetadata metadata,
+            GridDeskGrouping? deskGrouping = null)
         {
             return seat switch
             {
-                GridSeat grid => GetGridPosition(grid, metadata as GridLayoutMetadata),
+                GridSeat grid => GetGridPosition(grid, metadata as GridLayoutMetadata, deskGrouping),
                 PolarSeat polar => GetPolarPosition(polar, metadata as PolarLayoutMetadata),
                 FreeformSeat free => (free.X, free.Y),
                 _ => throw new ArgumentException($"Unsupported seat type: {seat.GetType().Name}")
@@ -31,23 +34,26 @@ namespace SeatFlow.Core.DomainServices
         /// 计算网格座位的物理坐标。
         /// 支持桌面分组（IntraDeskSpacing / InterDeskSpacing）、过道（AisleAfterColumns / AisleAfterRows / AisleWidth）。
         /// </summary>
-        private static (double X, double Y) GetGridPosition(GridSeat seat, GridLayoutMetadata? gridMeta)
+        private static (double X, double Y) GetGridPosition(
+            GridSeat seat,
+            GridLayoutMetadata? gridMeta,
+            GridDeskGrouping? deskGrouping)
         {
             if (gridMeta == null)
                 throw new ArgumentException("Grid seat requires GridLayoutMetadata.");
 
+            deskGrouping ??= GridDeskGrouping.Resolve(gridMeta);
             double intra = gridMeta.IntraDeskSpacing > 0 ? gridMeta.IntraDeskSpacing : 12.0;
             double inter = gridMeta.InterDeskSpacing > 0 ? gridMeta.InterDeskSpacing : 32.0;
             double aisle = gridMeta.AisleWidth > 0 ? gridMeta.AisleWidth : 60.0;
             var aisleAfterCols = new HashSet<int>(gridMeta.AisleAfterColumns ?? []);
             var aisleAfterRows = new HashSet<int>(gridMeta.AisleAfterRows ?? []);
-            int spd = gridMeta.SeatsPerDesk > 0 ? gridMeta.SeatsPerDesk : 1;
 
             // X 坐标：逐列累加，区分桌内间距和桌间间距
             double x = gridMeta.OriginX;
             for (int c = 1; c < seat.Column; c++)
             {
-                if (c % spd == 0)  // 当前是桌子的最后一个座位，后面是桌间/过道间距
+                if (deskGrouping.IsDeskBoundaryAfter(c))  // 当前是桌子的最后一列，后面是桌间/过道间距
                     x += aisleAfterCols.Contains(c) ? aisle : inter;
                 else               // 桌内相邻座位间距
                     x += intra;

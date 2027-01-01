@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Presentation.Avalonia.Controls;
 using SeatFlow.Presentation.Avalonia.Lang;
@@ -25,7 +26,7 @@ public static class VenueGridPreviewBuilder
         GridLayoutMetadata metadata,
         IReadOnlySet<(int Row, int Column)>? selectedDisabledPositions = null,
         IReadOnlyList<BoardOverlay>? extraOverlays = null)
-        => Build(metadata, selectedDisabledPositions, extraOverlays, out _);
+        => Build(metadata, selectedDisabledPositions, extraOverlays, null, out _);
 
     /// <summary>
     /// 构建 Grid 预览快照并输出板面↔存储坐标映射（门点击放置用）。
@@ -35,15 +36,31 @@ public static class VenueGridPreviewBuilder
         IReadOnlySet<(int Row, int Column)>? selectedDisabledPositions,
         IReadOnlyList<BoardOverlay>? extraOverlays,
         out PreviewPlacementMap placementMap)
+        => Build(metadata, selectedDisabledPositions, extraOverlays, null, out placementMap);
+
+    /// <summary>
+    /// 构建 Grid 预览快照并指定编辑态桌组（可包含未分配列）。
+    /// </summary>
+    public static SeatLayoutSnapshot Build(
+        GridLayoutMetadata metadata,
+        IReadOnlySet<(int Row, int Column)>? selectedDisabledPositions,
+        IReadOnlyList<BoardOverlay>? extraOverlays,
+        GridDeskGrouping? deskGrouping,
+        out PreviewPlacementMap placementMap)
     {
         ArgumentNullException.ThrowIfNull(metadata);
 
+        deskGrouping ??= GridDeskGrouping.Resolve(metadata);
         var selected = selectedDisabledPositions ?? new HashSet<(int Row, int Column)>();
-        var geometry = GridVisualGeometryBuilder.Build(metadata);
+        var geometry = GridVisualGeometryBuilder.Build(metadata, deskGrouping);
         var seats = new List<SeatVisual>(geometry.Seats.Count);
 
         foreach (var seat in geometry.Seats)
         {
+            int deskNum = deskGrouping.GetDeskNumber(seat.Column);
+            if (deskNum == 0)
+                continue;
+
             bool isPicked = selected.Contains((seat.Row, seat.Column));
             if (seat.IsDisabled)
             {
@@ -55,7 +72,6 @@ public static class VenueGridPreviewBuilder
                 continue;
             }
 
-            int deskNum = ((seat.Column - 1) / Math.Max(1, metadata.SeatsPerDesk)) + 1;
             seats.Add(new SeatVisual(
                 seat.SeatId, seat.X, seat.Y, seat.Width, seat.Height,
                 IsOccupied: true,

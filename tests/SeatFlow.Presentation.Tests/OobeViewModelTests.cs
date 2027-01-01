@@ -281,6 +281,44 @@ public class OobeViewModelTests
     }
 
     [Fact]
+    public async Task 编辑已有网格会场_保留并适配实际桌组()
+    {
+        var h = CreateHarness();
+        var summary = new VenueSummary("venue-1", "旧会场");
+        h.Facade.ListVenueSummariesAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult<IReadOnlyList<VenueSummary>>([summary]));
+
+        var meta = new GridLayoutMetadata
+        {
+            Rows = 2,
+            Columns = 8,
+            DeskGroupWidths = [1, 2, 3, 2],
+        };
+        var layout = GridLayoutBuilder.BuildGrid(meta);
+        layout.Id = "venue-1";
+        layout.Name = "旧会场";
+        h.Facade.LoadVenueAsync("venue-1", Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult<ClassroomLayoutDefinition?>(layout));
+
+        ClassroomLayoutDefinition? saved = null;
+        h.Facade.SaveVenueAsync(
+                Arg.Any<string>(), Arg.Do<ClassroomLayoutDefinition>(l => saved = l), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        await h.ViewModel.StartAsync(isRestart: true);
+        h.ViewModel.Step = OobeStep.Venue;
+        h.ViewModel.SelectExistingVenueCommand.Execute(summary).SubscribeSafe(_ => { });
+        await WaitUntilAsync(() => h.ViewModel.IsEditingExistingVenue && !h.ViewModel.IsVenueLoading);
+
+        h.ViewModel.Columns = 10;
+        await ExecuteAsync(h.ViewModel.NextCommand);
+        await WaitUntilAsync(() => saved is not null);
+
+        var savedGrid = saved!.Metadata.Should().BeOfType<GridLayoutMetadata>().Subject;
+        savedGrid.DeskGroupWidths.Should().Equal(1, 2, 3, 4);
+    }
+
+    [Fact]
     public async Task 选择未载入的会场_不能继续_加载失败回退()
     {
         var h = CreateHarness();
@@ -386,6 +424,7 @@ public class OobeViewModelTests
         grid.OriginX.Should().Be(VenueLayoutDefaults.GridOriginX);
         grid.OriginY.Should().Be(VenueLayoutDefaults.GridOriginY);
         grid.SeatsPerDesk.Should().Be(VenueLayoutDefaults.GridSeatsPerDesk);
+        grid.DeskGroupWidths.Should().Equal(2, 2, 2, 2);
         grid.IntraDeskSpacing.Should().Be(VenueLayoutDefaults.GridIntraDeskSpacing);
         grid.InterDeskSpacing.Should().Be(VenueLayoutDefaults.GridInterDeskSpacing);
         grid.AisleWidth.Should().Be(VenueLayoutDefaults.GridAisleWidth);

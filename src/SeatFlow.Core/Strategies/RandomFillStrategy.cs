@@ -14,7 +14,7 @@ namespace SeatFlow.Core.Strategies
     /// <para>
     /// 当加载了 <see cref="IDependentSeatingStrategy"/> 时，RandomFill 的分配循环变为上下文驱动的：
     /// 每次随机选出 (student, seat) 对后，依次调用所有依赖策略进行评估。
-    /// 依赖策略可以批准、拒绝（请求重掷）或自行完成分配（包括连携修改相邻座位）。
+    /// 依赖策略可以批准、拒绝（请求重掷）或自行完成分配（包括连携修改同桌座位）。
     /// 重掷有上限，超过后兜底强制分配。
     /// </para>
     /// <para>

@@ -48,6 +48,30 @@ public class DeskMateStrategyTests
     }
 
     [Fact]
+    public async Task EvaluateAsync_三列桌_组员可坐到同桌最右列()
+    {
+        var students = StrategyTestHelpers.CreateStudents("s1", "s2", "s3");
+        var seats = StrategyTestHelpers.CreateGridSeats((1, 1), (1, 2), (1, 3));
+        var ws = new SeatingWorkspace(students, [.. seats.Cast<Seat>()]);
+
+        var config = new DeskMateConfiguration
+        {
+            Groups = [new DeskMateGroup { StudentIds = ["s1", "s2", "s3"] }]
+        };
+        var strategy = new DeskMateStrategy(config);
+        strategy.SetDeskGrouping(GridDeskGrouping.FromWidths([3], 3));
+
+        var result = await strategy.EvaluateAsync(
+            ws, students[0], seats[0], StrategyTestHelpers.CreateContext(), CancellationToken.None);
+
+        result.Approved.Should().BeTrue();
+        result.AlreadyHandled.Should().BeTrue();
+        var plan = ws.BuildSeatingPlan();
+        plan.Assignments.Should().HaveCount(3);
+        plan.Assignments.Values.Should().Contain(["s1", "s2", "s3"]);
+    }
+
+    [Fact]
     public async Task EvaluateAsync_NoAdjacentSeatForMates_ShouldReject()
     {
         var students = StrategyTestHelpers.CreateStudents("s1", "s2");

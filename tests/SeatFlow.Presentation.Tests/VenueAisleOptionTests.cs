@@ -2,6 +2,7 @@ using Avalonia.Headless.XUnit;
 using FluentAssertions;
 using NSubstitute;
 using SeatFlow.Application.Interfaces;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Presentation.Avalonia.Lang;
 using SeatFlow.Presentation.Avalonia.Services;
@@ -82,12 +83,12 @@ public class VenueAisleOptionTests
     }
 
     [AvaloniaFact]
-    public async Task 每桌人数变化_过道选项迁移并保留勾选()
+    public async Task 桌组变化_过道选项迁移并保留勾选()
     {
         var vm = await LoadAsync(CreateLayout(columns: 8, seatsPerDesk: 2));
         vm.AisleColumnOptions[0].IsSelected = true;
 
-        vm.GridSeatsPerDesk = 4;
+        vm.GridDeskGroups = GridDeskGrouping.FromWidths([4, 4], 8);
         await WaitUntilAsync(() => vm.AisleColumnOptions.Count == 1);
 
         vm.AisleColumnOptions[0].SeatColumn.Should().Be(4);

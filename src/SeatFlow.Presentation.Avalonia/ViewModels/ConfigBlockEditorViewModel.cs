@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using SeatFlow.Application.Interfaces;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Utilities;
 using SeatFlow.Presentation.Avalonia.Services;
@@ -97,7 +98,7 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
     [ObservableProperty]
     public partial bool IsDirty { get; set; }
 
-    /// <summary>每行学生选择器数量。初始值为 StudentPickerCount，SeatsPerDeskFromVenue 时从会场读取。</summary>
+    /// <summary>每行学生选择器数量。初始值为 StudentPickerCount，SeatsPerDeskFromVenue 时从会场最大桌宽读取。</summary>
     [ObservableProperty]
     public partial int SeatsPerDesk { get; set; } = 1;
 
@@ -225,7 +226,7 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
     }
 
     /// <summary>
-    /// 加载选中会场的数据：更新 SeatsPerDesk（DeskMate）和座位选择器范围（所有布局类型）。
+    /// 加载选中会场的数据：更新每行学生选择器数量（按最大桌宽）和座位选择器范围（所有布局类型）。
     /// </summary>
     private async Task LoadVenueLayoutInfoAsync(CancellationToken ct)
     {
@@ -233,10 +234,10 @@ public partial class ConfigBlockEditorViewModel(IApplicationFacade facade, IDial
         var layout = await _facade.LoadVenueAsync(SelectedVenue.Id, ct);
         if (layout is null) return;
 
-        // SeatsPerDesk 动态更新（仅 DeskMate：SeatsPerDeskFromVenue=true）
+        // 学生选择器数量按会场最大桌宽动态更新（仅 DeskMate：SeatsPerDeskFromVenue=true）
         if (SeatsPerDeskFromVenue && layout.Metadata is GridLayoutMetadata gridMeta)
         {
-            var newSize = Math.Max(1, gridMeta.SeatsPerDesk);
+            var newSize = Math.Max(1, GridDeskGrouping.Resolve(gridMeta).MaxDeskWidth);
             if (SeatsPerDesk != newSize)
             {
                 if (Rows.Count > 0)

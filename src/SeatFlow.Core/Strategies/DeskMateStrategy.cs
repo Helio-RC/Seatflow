@@ -1,3 +1,4 @@
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Workspace;
 using Microsoft.Extensions.Logging;
@@ -8,8 +9,8 @@ namespace SeatFlow.Core.Strategies
     /// <summary>
     /// 同桌组策略（依赖策略，在 RandomFill 上下文中执行）。
     /// 当 RandomFill 随机选出 (student, seat) 对时，此策略检查该学生是否有同桌组。
-    /// 若有，则尝试将同组学生分配到相邻座位（连携修改）。
-    /// 若目标座位没有足够相邻空座，则请求重掷（Reroll）以尝试其他座位。
+    /// 若有，则尝试将同组学生分配到同一张桌的座位（连携修改）。
+    /// 若目标座位所在桌没有足够空座，则请求重掷（Reroll）以尝试其他座位。
     /// </summary>
     /// <remarks>
     /// <b>与旧版的关键区别</b>
@@ -25,6 +26,7 @@ namespace SeatFlow.Core.Strategies
         private readonly ILogger<DeskMateStrategy> _logger = logger ?? NullLogger<DeskMateStrategy>.Instance;
         private readonly Random _random = random ?? new Random();
         private HashSet<string> _priorAssignedIds = [];
+        private GridDeskGrouping _deskGrouping = GridDeskGrouping.Uniform(2);
 
         /// <summary>获取策略配置对象，供 Application 层读取和修改配置参数。</summary>
         public DeskMateConfiguration Config => _config;
@@ -32,8 +34,20 @@ namespace SeatFlow.Core.Strategies
         /// <summary>使用默认配置创建实例。</summary>
         public DeskMateStrategy() : this(new DeskMateConfiguration()) { }
 
-        /// <summary>同步会场每桌座位数，用于同桌边界检查。</summary>
-        public void SetSeatsPerDesk(int count) => _config.SeatsPerDesk = Math.Max(1, count);
+        /// <summary>同步会场实际桌组，用于同桌判定。</summary>
+        public void SetDeskGrouping(GridDeskGrouping grouping)
+        {
+            _deskGrouping = grouping ?? throw new ArgumentNullException(nameof(grouping));
+            _config.SeatsPerDesk = Math.Max(1, grouping.MaxDeskWidth);
+        }
+
+        /// <summary>兼容旧调用：按均匀每桌列数构造桌组。新流程应调用 <see cref="SetDeskGrouping"/>。</summary>
+        public void SetSeatsPerDesk(int count)
+        {
+            int width = Math.Max(1, count);
+            _deskGrouping = GridDeskGrouping.Uniform(width);
+            _config.SeatsPerDesk = width;
+        }
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
         public const string DisplayNameConst = "同桌分组";
@@ -125,8 +139,8 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>
         /// 处理 near-occupied 场景：部分组员已被前序策略（FixedSeat/FrontRowRotation）分配。
-        /// 若 targetSeat 邻接已分配组员的座位 → 批准。
-        /// 否则尝试在已分配组员座位旁找空座 → 切换分配（Handled）。
+        /// 若 targetSeat 与已分配组员同桌 → 批准。
+        /// 否则尝试在已分配组员的同桌找空座 → 切换分配（Handled）。
         /// </summary>
         private DependentEvaluationResult HandleNearOccupied(
             SeatingWorkspace workspace,
@@ -147,21 +161,21 @@ namespace SeatFlow.Core.Strategies
                 return DependentResult.Approve();
             }
 
-            // 检查 targetSeat 是否与任何组员的座位相邻
-            bool isAdjacent = occupiedSeats.Any(occ => SeatAdjacencyHelper.AreDeskMates(occ, targetSeat, _config.SeatsPerDesk));
-            if (isAdjacent)
+            // 检查 targetSeat 是否与任何组员同桌
+            bool isSameDesk = occupiedSeats.Any(occ => SeatAdjacencyHelper.AreDeskMates(occ, targetSeat, _deskGrouping));
+            if (isSameDesk)
             {
-                _logger.LogDebug("DeskMate：目标座位 {SeatId} 与已分配组员相邻，批准", targetSeat.Id);
+                _logger.LogDebug("DeskMate：目标座位 {SeatId} 与已分配组员同桌，批准", targetSeat.Id);
                 return DependentResult.Approve();
             }
 
-            // targetSeat 不相邻——尝试在已分配组员座位周围找空座
+            // targetSeat 不同桌——尝试在已分配组员的同桌找空座
             var emptySeats = workspace.GetEmptySeats().ToList();
             var candidates = new List<Seat>();
             foreach (var occSeat in occupiedSeats)
             {
-                var nearby = emptySeats.Where(e => SeatAdjacencyHelper.AreDeskMates(occSeat, e, _config.SeatsPerDesk)).ToList();
-                candidates.AddRange(nearby);
+                var matesSeats = emptySeats.Where(e => SeatAdjacencyHelper.AreDeskMates(occSeat, e, _deskGrouping)).ToList();
+                candidates.AddRange(matesSeats);
             }
 
             if (candidates.Count > 0)
@@ -169,23 +183,23 @@ namespace SeatFlow.Core.Strategies
                 var chosen = candidates[_random.Next(candidates.Count)];
                 if (workspace.TryAssignSeat(chosen.Id, student.Id, out _))
                 {
-                    _logger.LogInformation("DeskMate：将学生 {Student} 分配到组员邻座 {SeatId}（原提议 {OriginalSeat} 不邻接）",
+                    _logger.LogInformation("DeskMate：将学生 {Student} 分配到组员的同桌座位 {SeatId}（原提议 {OriginalSeat} 不同桌）",
                         student.Name, chosen.Id, targetSeat.Id);
                     workspace.LogWarning(Id, DisplayNameConst, "DeskMate_NearOccupied", student.Id, chosen.Id);
                     return DependentResult.Handled();
                 }
             }
 
-            // 无相邻空座可用，请求重掷
-            _logger.LogDebug("DeskMate：学生 {Student} 无法在已分配组员旁找到空座，请求重掷", student.Name);
+            // 同桌无空座可用，请求重掷
+            _logger.LogDebug("DeskMate：学生 {Student} 无法在已分配组员的同桌找到空座，请求重掷", student.Name);
             return DependentResult.Reject();
         }
 
         /// <summary>
         /// 处理协调分配场景：所有组员均未分配。
         /// 逐级尝试：
-        /// 1. 相邻空座足够 → 直接分配全部组员
-        /// 2. 空座不足 → 尝试腾挪相邻被占座位（非固定、非组内成员）到附近空座
+        /// 1. 同桌空座足够 → 直接分配全部组员
+        /// 2. 空座不足 → 尝试腾挪同桌被占座位（非固定、非组内成员）到其他空座
         /// 3. 仍不足 → 部分分配 + 警告（不再 Reject 拆散组）
         /// </summary>
         private DependentEvaluationResult HandleCoordinatedAssignment(
@@ -195,45 +209,45 @@ namespace SeatFlow.Core.Strategies
             List<string> unassignedMates,
             IRandomFillContext context)
         {
-            int neededAdjacent = unassignedMates.Count;
+            int neededSeats = unassignedMates.Count;
 
-            // ── 收集相邻空座和被占座 ──
-            var allSeatsAround = workspace.FindSeats(s =>
-                s.Id != targetSeat.Id && SeatAdjacencyHelper.AreDeskMates(targetSeat, s, _config.SeatsPerDesk)).ToList();
-            var adjacentEmpty = allSeatsAround.Where(s => s.IsAvailable && !s.IsFixed).ToList();
-            var adjacentOccupied = allSeatsAround
+            // ── 收集同桌空座和被占座 ──
+            var deskSeats = workspace.FindSeats(s =>
+                s.Id != targetSeat.Id && SeatAdjacencyHelper.AreDeskMates(targetSeat, s, _deskGrouping)).ToList();
+            var deskEmpty = deskSeats.Where(s => s.IsAvailable && !s.IsFixed).ToList();
+            var deskOccupied = deskSeats
                 .Where(s => !s.IsAvailable && !s.IsFixed && s.OccupantId is not null)
                 .ToList();
 
             // 过滤掉已被组内成员占用的座位（不应腾挪自己的同桌）
-            adjacentOccupied = [.. adjacentOccupied.Where(s => !unassignedMates.Contains(s.OccupantId!))];
+            deskOccupied = [.. deskOccupied.Where(s => !unassignedMates.Contains(s.OccupantId!))];
 
             _logger.LogDebug(
-                "DeskMate：相邻空座 {Empty} 个，相邻被占座 {Occupied} 个，需要 {Needed} 个",
-                adjacentEmpty.Count, adjacentOccupied.Count, neededAdjacent);
+                "DeskMate：同桌空座 {Empty} 个，同桌被占座 {Occupied} 个，需要 {Needed} 个",
+                deskEmpty.Count, deskOccupied.Count, neededSeats);
 
-            // ── 层级1：相邻空座足够 → 直接分配 ──
-            if (adjacentEmpty.Count >= neededAdjacent)
+            // ── 层级1：同桌空座足够 → 直接分配 ──
+            if (deskEmpty.Count >= neededSeats)
             {
-                return AssignMatesToAdjacentSeats(
+                return AssignMatesToDeskSeats(
                     workspace, student, targetSeat, unassignedMates,
-                    adjacentEmpty, context);
+                    deskEmpty, context);
             }
 
             // ── 层级2：空座不足，尝试腾挪被占座 ──
-            int shortage = neededAdjacent - adjacentEmpty.Count;
+            int shortage = neededSeats - deskEmpty.Count;
             var freedSeats = new List<Seat>();
 
-            if (adjacentOccupied.Count > 0 && shortage > 0)
+            if (deskOccupied.Count > 0 && shortage > 0)
             {
                 var allEmpty = workspace.GetEmptySeats()
                     .Where(s => s.Id != targetSeat.Id)
                     .ToList();
 
                 // 打乱被占座顺序，避免总是腾挪同一个位置
-                Shuffle(adjacentOccupied, _random);
+                Shuffle(deskOccupied, _random);
 
-                foreach (var occSeat in adjacentOccupied)
+                foreach (var occSeat in deskOccupied)
                 {
                     if (freedSeats.Count >= shortage) break;
                     if (occSeat.OccupantId is null) continue;
@@ -247,10 +261,10 @@ namespace SeatFlow.Core.Strategies
                         continue;
                     }
 
-                    // 在附近找空座给占座者（不需要相邻，任何空座都可以）
+                    // 在剩余空座中给占座者找位置（不要求同组）
                     var candidateEmpty = allEmpty
                         .Where(s => s.IsAvailable && !s.IsFixed)
-                        .FirstOrDefault(s => !adjacentEmpty.Contains(s) && !freedSeats.Contains(s));
+                        .FirstOrDefault(s => !deskEmpty.Contains(s) && !freedSeats.Contains(s));
 
                     if (candidateEmpty is not null
                         && workspace.TryAssignSeat(candidateEmpty.Id, occSeat.OccupantId, out _, updateHistory: false))
@@ -275,27 +289,27 @@ namespace SeatFlow.Core.Strategies
             }
 
             // 合并空座和腾出的座位
-            var availableSeats = adjacentEmpty.Concat(freedSeats).Distinct().ToList();
+            var availableSeats = deskEmpty.Concat(freedSeats).Distinct().ToList();
 
-            // ── 层级3：分配所有可用的相邻座位 ──
-            var result = AssignMatesToAdjacentSeats(
+            // ── 层级3：分配所有可用的同桌座位 ──
+            var result = AssignMatesToDeskSeats(
                 workspace, student, targetSeat, unassignedMates,
                 availableSeats, context);
 
             // 如果腾挪后仍然不足，记录警告但不 Reject（部分分配优于拆散）
-            if (availableSeats.Count < neededAdjacent && context.RerollCount == 0)
+            if (availableSeats.Count < neededSeats && context.RerollCount == 0)
             {
                 context.LogWarning(Id, DisplayNameConst, "DeskMate_NotEnoughSeats",
-                    student.Id, neededAdjacent, availableSeats.Count);
+                    student.Id, neededSeats, availableSeats.Count);
             }
 
             return result;
         }
 
         /// <summary>
-        /// 将组员分配到相邻座位列表，返回 Handled 结果。
+        /// 将组员分配到同桌座位列表，返回 Handled 结果。
         /// </summary>
-        private DependentEvaluationResult AssignMatesToAdjacentSeats(
+        private DependentEvaluationResult AssignMatesToDeskSeats(
             SeatingWorkspace workspace,
             Student student,
             Seat targetSeat,
@@ -443,8 +457,9 @@ namespace SeatFlow.Core.Strategies
         /// <summary>同桌组列表。</summary>
         public List<DeskMateGroup> Groups { get; set; } = [];
 
-        /// <summary>每桌座位数（来自会场 GridLayoutMetadata.SeatsPerDesk）。大于 1 时检查同桌边界。</summary>
+        /// <summary>兼容旧调用方读取的每桌座位数；实际同桌判定使用策略注入的实际桌组。</summary>
         public int SeatsPerDesk { get; set; } = 2;
+
     }
 
     /// <summary>

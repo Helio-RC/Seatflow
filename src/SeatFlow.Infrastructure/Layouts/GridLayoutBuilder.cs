@@ -1,3 +1,4 @@
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 
 namespace SeatFlow.Infrastructure.Layouts
@@ -27,8 +28,11 @@ namespace SeatFlow.Infrastructure.Layouts
         /// 根据完整元数据构建网格布局。
         /// 支持桌面分组、空位跳过、逻辑组标识。
         /// </summary>
-        public static ClassroomLayoutDefinition BuildGrid(GridLayoutMetadata metadata)
+        public static ClassroomLayoutDefinition BuildGrid(
+            GridLayoutMetadata metadata,
+            GridDeskGrouping? deskGrouping = null)
         {
+            deskGrouping ??= GridDeskGrouping.Resolve(metadata);
             var layout = new ClassroomLayoutDefinition
             {
                 LayoutType = LayoutType.Grid,
@@ -56,12 +60,15 @@ namespace SeatFlow.Infrastructure.Layouts
 
                     var seat = new GridSeat { Row = r, Column = c };
 
-                    // 桌面分组：同桌面座位共享 LogicalGroup
-                    if (metadata.SeatsPerDesk > 1)
-                    {
-                        int deskNumber = ((c - 1) / metadata.SeatsPerDesk) + 1;
+                    // 兼容旧持久化内容：旧 SeatsPerDesk>1 的均匀分组仍为全部座位写入 LogicalGroup；
+                    // 新的自定义分组只为多列桌写入，避免单列桌无意义地改变座位 JSON。
+                    int deskNumber = deskGrouping.GetDeskNumber(c);
+                    bool multiColumnDesk = deskGrouping.AreColumnsInSameDesk(c, c - 1)
+                        || deskGrouping.AreColumnsInSameDesk(c, c + 1);
+                    bool legacyUniformDesk = metadata.DeskGroupWidths is not { Count: > 0 }
+                        && metadata.SeatsPerDesk > 1;
+                    if (deskNumber > 0 && (multiColumnDesk || legacyUniformDesk))
                         seat.LogicalGroup = $"Desk_R{r}_D{deskNumber}";
-                    }
 
                     layout.Seats.Add(seat);
                 }
