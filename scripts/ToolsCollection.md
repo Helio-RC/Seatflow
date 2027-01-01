@@ -492,6 +492,8 @@ python3 scripts/ci/resolve_pages_deployment.py \
 - `scripts/ci/pages-deploy/package.json` + `package-lock.json` 锁定 Wrangler **4.177.0** 与其传递依赖的
   tarball 完整性；`publish-web.yml` 用 `npm ci --prefix scripts/ci/pages-deploy --no-audit --no-fund`
   安装，不再用 `npx` 在部署时临时下载
+- `package.json` 通过 `overrides.ws = 8.23.4` 覆盖 miniflare 固定的 `ws 8.23.1`（修复 4 个高危 DoS
+  告警）；Wrangler 4.177.0 / miniflare 5.20261217.1 为当前最新，上游升级后复核并移除此覆盖
 - 要求 Node ≥ 22.19（工作流使用 Node 24）；`node_modules/` 已被 `.gitignore` 排除
 
 ## scripts/tests 与 CI

@@ -74,7 +74,8 @@ Pages 部署验证仍只用本次随机 `*.pages.dev` URL。固定别名 Bulk Re
    生成 `.br`/`.gz` 预压缩副本，但不上传：Cloudflare 会自动压缩（含 `application/wasm`；
    `.dat` 在 `_headers` 中声明为 `application/wasm` 以命中压缩白名单）
 3. Node 24 下执行 `npm ci --prefix scripts/ci/pages-deploy`（`package-lock.json` 固定 Wrangler
-   4.177.0 与依赖完整性），随后
+   4.177.0 与依赖完整性；`package.json` 用 `overrides.ws = 8.23.4` 覆盖 miniflare 锁定的
+   `ws 8.23.1`，修复 4 个高危 DoS 告警），随后
    `scripts/ci/stage_web_pages.py --wwwroot web-out/wwwroot --out web-pages --clean` 暂存上传目录：
    跳过 `.br`/`.gz`/`.map`，校验必需文件（`index.html`、`sw.js`、`manifest.webmanifest`、
    `404.html`、`robots.txt`、`_headers`、`_framework/dotnet.js`）、Pages 限制（20,000 文件 /
