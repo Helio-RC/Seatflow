@@ -141,6 +141,23 @@ public class GenderDeskMateStrategyTests
     }
 
     [Fact]
+    public async Task EvaluateAsync_三列桌最左与最右仍按同桌性别判定()
+    {
+        var students = Students(("m1", Gender.Male), ("m2", Gender.Male));
+        var seats = StrategyTestHelpers.CreateGridSeats((1, 1), (1, 3));
+        var ws = new SeatingWorkspace(students, [.. seats.Cast<Seat>()]);
+        ws.TryAssignSeat(seats[0].Id, "m1", out _);
+
+        var strategy = new GenderDeskMateStrategy();
+        strategy.SetDeskGrouping(GridDeskGrouping.FromWidths([3], 3));
+
+        var result = await strategy.EvaluateAsync(
+            ws, students[1], seats[1], StrategyTestHelpers.CreateContext(), CancellationToken.None);
+
+        result.Approved.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task EvaluateAsync_NullWorkspace_ShouldThrowArgumentNullException()
     {
         var strategy = new GenderDeskMateStrategy();

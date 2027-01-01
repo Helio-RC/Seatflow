@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Providers;
 using SeatFlow.Infrastructure.Serialization;
 
@@ -86,6 +87,52 @@ public class NoRepeatDeskMateHistoryLoaderTests
             workspace, students[0], s1, context, CancellationToken.None);
 
         result.Approved.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PopulateHistory_按实际桌宽提取同桌对()
+    {
+        var s1 = new GridSeat { Id = "seat-1", Row = 1, Column = 2 };
+        var s2 = new GridSeat { Id = "seat-2", Row = 1, Column = 4 };
+        var layout = new ClassroomLayoutDefinition
+        {
+            LayoutType = LayoutType.Grid,
+            Metadata = new GridLayoutMetadata
+            {
+                Columns = 4,
+                DeskGroupWidths = [1, 3],
+                FrontRowCount = 1,
+            },
+            Seats = [s1, s2],
+        };
+        var snapshot = CreateSnapshot("snap-1", layout, new Dictionary<string, string>
+        {
+            [s1.Id] = "s1",
+            [s2.Id] = "s2",
+        });
+
+        var snapshotRepo = Substitute.For<ISeatingSnapshotRepository>();
+        snapshotRepo.ListByVenueAsync("v1", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<SeatingSnapshot>>([snapshot]));
+
+        var loader = new NoRepeatDeskMateHistoryLoader(snapshotRepo);
+        var students = new List<Student>
+        {
+            new() { Id = "s1", Name = "s1" },
+            new() { Id = "s2", Name = "s2" },
+        };
+        var workspace = new SeatingWorkspace(students, [s1, s2]);
+        var strategy = new NoRepeatDeskMateStrategy();
+        strategy.SetDeskGrouping(GridDeskGrouping.FromWidths([1, 3], 4));
+
+        await loader.PopulateDeskMateHistoryAsync(workspace, "v1", 10, strategy, CancellationToken.None);
+
+        workspace.TryAssignSeat(s2.Id, "s2", out _);
+        var result = await strategy.EvaluateAsync(
+            workspace, students[0], s1,
+            new TestRandomFillContext(rerollCount: 0, maxRerolls: 10), CancellationToken.None);
+
+        result.Approved.Should().BeFalse("三列桌的第 2 列与第 4 列仍是同桌");
     }
 
     [Fact]

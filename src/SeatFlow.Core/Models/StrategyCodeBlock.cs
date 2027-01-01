@@ -73,8 +73,9 @@ public sealed class StrategyCodeBlock
     /// </summary>
     public bool StudentPickerMultiSelect { get; init; }
 
-    /// <summary>学生选择器数量是否从会场的 SeatsPerDesk 动态获取。DeskMate 设为 true。</summary>
-    public bool SeatsPerDeskFromVenue { get; init; }
+    /// <summary>学生选择器数量是否从会场的最大桌宽动态获取。DeskMate 设为 true；JSON 键沿用旧名。</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("seatsPerDeskFromVenue")]
+    public bool StudentPickerCountFromVenue { get; init; }
 
     /// <summary>
     /// dataType:Both 时配置加载的触发方式。

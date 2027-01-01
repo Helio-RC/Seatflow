@@ -51,18 +51,19 @@ public sealed record GridVisualGeometry(
 public static class GridVisualGeometryBuilder
 {
     /// <summary>按元数据构建统一的 Grid 视觉几何。</summary>
-    public static GridVisualGeometry Build(GridLayoutMetadata metadata)
+    public static GridVisualGeometry Build(GridLayoutMetadata metadata, GridDeskGrouping? deskGrouping = null)
     {
+        deskGrouping ??= GridDeskGrouping.Resolve(metadata);
         var visualMeta = Clone(metadata);
         visualMeta.IntraDeskSpacing = metadata.IntraDeskSpacing * 0.8;
 
-        var layout = GridLayoutBuilder.BuildGrid(visualMeta);
-        var metrics = PreviewSeatSize.ForGrid(visualMeta);
+        var layout = GridLayoutBuilder.BuildGrid(visualMeta, deskGrouping);
+        var metrics = PreviewSeatSize.ForGrid(visualMeta, deskGrouping);
         var seats = new List<GridVisualSeat>(layout.Seats.Count + (metadata.EmptyPositions?.Count ?? 0));
 
         foreach (var seat in layout.Seats.OfType<GridSeat>())
         {
-            var (x, y) = SeatGeometryHelper.GetPosition(seat, visualMeta);
+            var (x, y) = SeatGeometryHelper.GetPosition(seat, visualMeta, deskGrouping);
             seats.Add(new GridVisualSeat(
                 seat.Id, seat.Row, seat.Column,
                 x * metrics.FactorX, y * metrics.FactorY,
@@ -73,7 +74,7 @@ public static class GridVisualGeometryBuilder
         foreach (var empty in metadata.EmptyPositions ?? [])
         {
             var virtualSeat = new GridSeat { Row = empty.Row, Column = empty.Column };
-            var (x, y) = SeatGeometryHelper.GetPosition(virtualSeat, visualMeta);
+            var (x, y) = SeatGeometryHelper.GetPosition(virtualSeat, visualMeta, deskGrouping);
             seats.Add(new GridVisualSeat(
                 $"disabled-r{empty.Row}c{empty.Column}", empty.Row, empty.Column,
                 x * metrics.FactorX, y * metrics.FactorY,
@@ -92,6 +93,7 @@ public static class GridVisualGeometryBuilder
         OriginX = meta.OriginX,
         OriginY = meta.OriginY,
         SeatsPerDesk = meta.SeatsPerDesk,
+        DeskGroupWidths = meta.DeskGroupWidths is null ? [] : [.. meta.DeskGroupWidths],
         IntraDeskSpacing = meta.IntraDeskSpacing,
         InterDeskSpacing = meta.InterDeskSpacing,
         HorizontalSpacing = meta.HorizontalSpacing,

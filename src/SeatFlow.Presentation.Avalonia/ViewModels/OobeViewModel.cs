@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 using SeatFlow.Application.Interfaces;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Telemetry;
 using SeatFlow.Infrastructure.Layouts;
@@ -85,7 +86,8 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
     private bool _suppressVenueTracking;
     private bool _venueDirty;
     private int _venueEditRevision;
-    private int _seatsPerDesk = VenueLayoutDefaults.GridSeatsPerDesk;
+    private GridDeskGrouping _deskGrouping =
+        VenueLayoutDefaults.CreateDefaultGridGrouping(VenueLayoutDefaults.GridColumns);
     private bool _completed;
     private bool _firstSuccessConsumed;
     private bool _missingDataset;
@@ -988,7 +990,7 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
             VenueName = string.Format(Resources.Venue_NewVenueFmt, _createdVenueId);
             IsExistingVenueReadOnly = false;
             IsEditingExistingVenue = false;
-            _seatsPerDesk = VenueLayoutDefaults.GridSeatsPerDesk;
+            _deskGrouping = VenueLayoutDefaults.CreateDefaultGridGrouping(Columns);
         }
         finally
         {
@@ -1110,7 +1112,13 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
                     Rows = grid.Rows is >= 1 and <= MaxGridSize ? grid.Rows : DefaultRows;
                     Columns = grid.Columns is >= 1 and <= MaxGridSize ? grid.Columns : DefaultColumns;
                     AisleWidth = (int)Math.Round(grid.AisleWidth > 0 ? grid.AisleWidth : DefaultAisleWidth);
-                    _seatsPerDesk = grid.SeatsPerDesk is >= 1 and <= 6 ? grid.SeatsPerDesk : VenueLayoutDefaults.GridSeatsPerDesk;
+                    _deskGrouping = grid.Columns > 0
+                        ? GridDeskGrouping.Resolve(grid).AdaptToColumns(Columns)
+                        : GridDeskGrouping.CreateUniform(
+                            Columns,
+                            grid.SeatsPerDesk > 0
+                                ? grid.SeatsPerDesk
+                                : VenueLayoutDefaults.GridSeatsPerDesk);
 
                     RebuildAisleOptions(grid.AisleAfterColumns, grid.AisleAfterRows);
                     RebuildColumnRowCountOptions(
@@ -1278,12 +1286,10 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
         var rowSelection = new HashSet<int>(
             selectedRows ?? AisleRowOptions.Where(o => o.IsSelected).Select(o => o.SeatColumn));
 
-        int deskColumns = Columns / Math.Max(1, _seatsPerDesk);
-
+        var grouping = _deskGrouping.AdaptToColumns(Columns);
         var columns = new ObservableCollection<AisleOption>();
-        for (int d = 1; d < deskColumns; d++)
+        foreach (int seatColumn in grouping.GetDeskBoundaryColumns())
         {
-            int seatColumn = d * _seatsPerDesk;
             var option = new AisleOption(
                 string.Format(Resources.Venue_ColAisleFmt, seatColumn),
                 seatColumn,
@@ -1416,6 +1422,8 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
 
         meta.Rows = Rows;
         meta.Columns = Columns;
+        var grouping = _deskGrouping.AdaptToColumns(Columns);
+        grouping.ApplyTo(meta);
         meta.AisleWidth = AisleWidth;
         meta.AisleAfterColumns = AisleColumnOptions
             .Where(o => o.IsSelected)
@@ -1771,6 +1779,8 @@ public partial class OobeViewModel : ViewModelBase, IOobeService, IStudentRoster
         if (_suppressVenueTracking) return;
         _venueDirty = true;
         _venueEditRevision++;
+        if (value > 0)
+            _deskGrouping = _deskGrouping.AdaptToColumns(value);
         RebuildAisleOptions();
         RebuildColumnRowCountOptions();
         PreviewRevision++;

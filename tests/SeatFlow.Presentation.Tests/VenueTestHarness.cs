@@ -31,7 +31,8 @@ internal static class VenueTestHarness
         double inter = 32,
         List<int>? columnRowCounts = null,
         string id = "v1",
-        string name = "测试会场")
+        string name = "测试会场",
+        List<int>? deskGroupWidths = null)
         => new()
         {
             Id = id,
@@ -46,6 +47,7 @@ internal static class VenueTestHarness
                 OriginX = 200,
                 OriginY = 200,
                 SeatsPerDesk = 2,
+                DeskGroupWidths = deskGroupWidths ?? [],
                 IntraDeskSpacing = intra,
                 InterDeskSpacing = inter,
                 ColumnRowCounts = columnRowCounts ?? [],

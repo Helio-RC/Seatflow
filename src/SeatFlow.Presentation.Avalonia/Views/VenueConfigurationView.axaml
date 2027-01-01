@@ -2,6 +2,7 @@
   x:Class="SeatFlow.Presentation.Avalonia.Views.VenueConfigurationView"
   xmlns="https://github.com/avaloniaui"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:SeatFlow.Presentation.Avalonia.Controls"
   xmlns:conv="using:SeatFlow.Presentation.Avalonia.Converters"
   xmlns:fic="using:FluentIcons.Avalonia"
   xmlns:ficEnum="clr-namespace:FluentIcons.Common;assembly=FluentIcons.Common"
@@ -425,38 +426,28 @@
             <Border Classes="sf-card" IsVisible="{Binding IsGridSelected}">
               <StackPanel Spacing="8">
                 <TextBlock Classes="sf-h3" Text="{x:Static lang:Resources.Venue_DeskConfig}" />
-                <WrapPanel>
-                  <StackPanel Classes="sf-field">
-                    <TextBlock Classes="sf-hint" Text="{x:Static lang:Resources.Venue_DeskSize}" />
-                    <NumericUpDown
-                      Classes="sf-input"
-                      Maximum="6"
-                      Minimum="1"
-                      PlaceholderText="2"
-                      ToolTip.Tip="{x:Static lang:Resources.Venue_DeskSizeTooltip}"
-                      Value="{Binding GridSeatsPerDesk, Mode=TwoWay}" />
-                  </StackPanel>
-                  <StackPanel Classes="sf-field">
-                    <TextBlock Classes="sf-hint" Text="{x:Static lang:Resources.Venue_DeskInnerSpacing}" />
-                    <NumericUpDown
-                      Classes="sf-input"
-                      Maximum="200"
-                      Minimum="4"
-                      PlaceholderText="12 px"
-                      ToolTip.Tip="{x:Static lang:Resources.Venue_DeskInnerSpacingTooltip}"
-                      Value="{Binding GridIntraDeskSpacing, Mode=TwoWay}" />
-                  </StackPanel>
-                  <StackPanel Classes="sf-field">
-                    <TextBlock Classes="sf-hint" Text="{x:Static lang:Resources.Venue_DeskSpacing}" />
-                    <NumericUpDown
-                      Classes="sf-input"
-                      Maximum="400"
-                      Minimum="4"
-                      PlaceholderText="32 px"
-                      ToolTip.Tip="{x:Static lang:Resources.Venue_DeskSpacingTooltip}"
-                      Value="{Binding GridInterDeskSpacing, Mode=TwoWay}" />
-                  </StackPanel>
-                </WrapPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="sf-hint" Text="{x:Static lang:Resources.Venue_DeskGrouping}" />
+                  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <controls:DeskRulerControl
+                      ColumnCount="{Binding GridColumns}"
+                      DeskGrouping="{Binding GridDeskGroups}"
+                      CommitCommand="{Binding CommitDeskGroupingCommand}"
+                      ToolTip.Tip="{x:Static lang:Resources.Venue_DeskGroupingTooltip}"
+                      AutomationProperties.Name="{x:Static lang:Resources.Venue_DeskGrouping}"
+                      AutomationProperties.HelpText="{x:Static lang:Resources.Venue_DeskGroupingTooltip}" />
+                  </ScrollViewer>
+                  <TextBlock
+                    Classes="sf-xs sf-dim"
+                    Text="{x:Static lang:Resources.Venue_DeskGroupingHint}"
+                    TextWrapping="Wrap" />
+                  <TextBlock
+                    Classes="sf-xs"
+                    Foreground="{DynamicResource SfDangerBrush}"
+                    IsVisible="{Binding HasGridDeskGroupingError}"
+                    Text="{Binding GridDeskGroupingError}"
+                    TextWrapping="Wrap" />
+                </StackPanel>
               </StackPanel>
             </Border>
 

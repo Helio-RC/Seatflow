@@ -4,7 +4,7 @@
     "displayName": "同桌分组",
     "version": "1.0.0",
     "manifestVersion": "1.0",
-    "description": "作为依赖策略在随机填充上下文中执行。当 RandomFill 随机分配学生时检查该学生是否有同桌组，若有则尝试将同组学生分配到相邻座位（连携修改）。若目标座位周围无足够相邻空座则请求重掷。",
+    "description": "作为依赖策略在随机填充上下文中执行。当 RandomFill 随机分配学生时检查该学生是否有同桌组，若有则尝试将同组学生分配到同一实际桌组的座位（连携修改）。若目标座位所在桌没有足够空座则请求重掷。",
     "author": "SeatFlow Team",
     "category": "grouping",
     "defaultPriority": 50,
@@ -16,7 +16,7 @@
     "codeBlocks": [
         {
             "title": { "zh-CN": "同桌组", "en-US": "Desk Mate Groups" },
-            "description": { "zh-CN": "每行配置一桌学生。学生选择器数量由会场文件的每桌人数自动决定。", "en-US": "Each row configures one desk of students. The number of student pickers is determined by the venue's seats-per-desk setting." },
+            "description": { "zh-CN": "每行配置一桌学生。学生选择器数量按会场最大桌宽自动决定。", "en-US": "Each row configures one desk of students. The number of student pickers follows the venue's maximum desk width." },
             "dataType": "Both",
             "displayMode": "ValuePair",
             "showSeatPosition": false,
@@ -36,12 +36,12 @@
             "en-US": "Seats for pre-assigned group members not found (data inconsistency), skipping desk-mate check"
         },
         "DeskMate_NearOccupied": {
-            "zh-CN": "学生 {0} 的同桌已分配，将其安置到相邻座位 {1}",
-            "en-US": "Student {0} desk-mate already assigned, placing student at adjacent seat {1}"
+            "zh-CN": "学生 {0} 的同桌已分配，将其安置到同桌座位 {1}",
+            "en-US": "Student {0} desk-mate already assigned, placing student at desk-mate seat {1}"
         },
         "DeskMate_NotEnoughSeats": {
-            "zh-CN": "学生 {0} 需要 {1} 个相邻座位但仅有 {2} 个可用，已尝试腾挪并部分分配",
-            "en-US": "Student {0} needs {1} adjacent seats but only {2} available, eviction attempted with partial assignment"
+            "zh-CN": "学生 {0} 需要 {1} 个同桌座位但仅有 {2} 个可用，已尝试腾挪并部分分配",
+            "en-US": "Student {0} needs {1} desk-mate seats but only {2} available, eviction attempted with partial assignment"
         },
         "DeskMate_PartialAssign": {
             "zh-CN": "学生 {0} 的同桌组部分分配：{1}/{2} 名组员已成功分配",

@@ -91,7 +91,7 @@ StrategyDatasetConfig.Rows[]
 |----------|:--------:|:------:|------|
 | 会场任何修改 | ✅ | — | **不引用座位位置**，完全无影响 |
 | 会场文件删除 | ✅ | — | 同上 |
-| **SeatsPerDesk 变更** | ✅ | — | 运行时从当前会场 `GridLayoutMetadata.SeatsPerDesk` 动态读取 |
+| **桌组/每桌人数变更** | ✅ | — | 运行时从当前会场 `GridLayoutMetadata.DeskGroupWidths` 解析实际桌组；旧文件回退 `SeatsPerDesk` |
 | 组内部分学生被移除（编辑名单） | ✅ 已修复 | ~~中~~ | `CleanDeskMateDeletedStudents` 自动移除失效学生，剩余不足 2 人则删行，满 2 人则降级组 |
 | 重新导入数据集（新 ID） | ❌ | **高** | 旧文件中的 datasetId 和所有学生 ID 全部失配 → 组破碎 |
 | 新增学生 | ✅ | — | 不影响已有组 |
@@ -198,17 +198,17 @@ StrategyConfig.Parameters["HistoryWindowSize"] ──→ Config.HistoryWindowSiz
 快照 {venueId}/yyyyMMdd/*.json
   → NoRepeatDeskMateHistoryLoader.PopulateDeskMateHistoryAsync()
   → ExtractDeskMatePairsFromSnapshot():
-      1. 读取嵌入布局 → 解析 AreDeskMates 判定相邻座位
+      1. 读取嵌入布局 → 解析实际桌组，按 AreDeskMates 判定同桌
       2. 过滤：双方学生必须都在 validStudentIds 中
       3. 规范化 (smallerId, largerId) → 存入 HashSet
   → SetPastDeskMatePairs()
-  → EvaluateAsync: 检查相邻已占座位中是否有历史同桌
+  → EvaluateAsync: 检查同桌已占座位中是否有历史同桌
 ```
 
 | 变更场景 | 容错结果 | 严重度 | 说明 |
 |----------|:--------:|:------:|------|
 | 会场编辑/删除 | ✅ | — | 快照自包含嵌入布局 |
-| SeatsPerDesk 变更 | ✅ | — | 历史提取用旧布局定义，当前评估用新布局定义，语义正确 |
+| 桌组/每桌人数变更 | ✅ | — | 历史提取用旧布局定义，当前评估用新布局定义，语义正确 |
 | 学生被移除（编辑名单） | ✅ 已修复 | ~~中~~ | 改为单学生级过滤，保留留存学生的历史记录；另一方 ID 即便不存在也不影响 |
 | 重新导入数据集（新 ID） | ❌ | **高** | 快照中旧学生 ID 无法匹配 |
 | 参数未持久化（重启） | ✅ 已修复 | ~~高~~ | `RestorePersistedStrategyConfigsAsync` 从磁盘恢复 |
@@ -264,7 +264,7 @@ FixedSeat、DeskMate、GenderRestrictedSeat 的配置文件按 `{datasetId前半
 
 ## 4. 容错能力总矩阵
 
-| 策略 | 会场编辑 | 会场删除 | SeatsPerDesk变更 | 学生编辑(移除) | 重新导入数据集 | 重启恢复 |
+| 策略 | 会场编辑 | 会场删除 | 桌组变更 | 学生编辑(移除) | 重新导入数据集 | 重启恢复 |
 |------|:--:|:--:|:--:|:--:|:--:|:--:|
 | **FixedSeat** | ✅ 已修复 | ❌ | — | ✅ 已修复 | ❌ | ✅ 已修复 |
 | **DeskMate** | ✅ | ✅ | ✅ | ✅ 已修复 | ❌ | ✅ 已修复 |

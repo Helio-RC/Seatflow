@@ -1,3 +1,4 @@
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Workspace;
 using Microsoft.Extensions.Logging;
@@ -13,17 +14,16 @@ namespace SeatFlow.Core.Strategies
     /// </summary>
     /// <remarks>
     /// 组内成员自动去重；同一学生可出现在多个组中（约束按并集生效）。
-    /// 同桌判定使用 <see cref="SeatAdjacencyHelper.AreDeskMates"/>（同行+邻列+同每桌座位数）。
+    /// 同桌判定使用 <see cref="SeatAdjacencyHelper.AreDeskMates"/>（同行且同一实际桌组）。
     /// </remarks>
     public class NoDeskMateStrategy(
         NoDeskMateStrategy.NoDeskMateConfiguration config,
-        ILogger<NoDeskMateStrategy>? logger = null) : IDependentSeatingStrategy
+        ILogger<NoDeskMateStrategy>? logger = null)
+        : DeskGroupingAwareStrategy, IDependentSeatingStrategy
     {
         private readonly NoDeskMateConfiguration _config = config ?? throw new ArgumentNullException(nameof(config));
         private readonly ILogger<NoDeskMateStrategy> _logger = logger ?? NullLogger<NoDeskMateStrategy>.Instance;
 
-        /// <summary>每桌座位数（来自会场 GridLayoutMetadata.SeatsPerDesk），用于桌边界判定。</summary>
-        private int _seatsPerDesk = 2;
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
         public const string DisplayNameConst = "不为同桌";
@@ -48,9 +48,6 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>使用默认配置创建实例。</summary>
         public NoDeskMateStrategy() : this(new NoDeskMateConfiguration()) { }
-
-        /// <summary>同步会场每桌座位数，用于桌边界检查。</summary>
-        public void SetSeatsPerDesk(int count) => _seatsPerDesk = Math.Max(1, count);
 
         /// <summary>
         /// 设置搭配组。组内自动去重；少于 2 名有效学生的组被忽略。
@@ -102,7 +99,7 @@ namespace SeatFlow.Core.Strategies
                 && !s.IsAvailable
                 && s.OccupantId is not null
                 && !s.IsFixed
-                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, _seatsPerDesk));
+                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, DeskGrouping));
 
             foreach (var mateSeat in deskMateSeats)
             {

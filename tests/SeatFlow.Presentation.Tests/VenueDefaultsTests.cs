@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using FluentAssertions;
 using NSubstitute;
 using SeatFlow.Application.Interfaces;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Presentation.Avalonia.Services;
 using SeatFlow.Presentation.Avalonia.ViewModels;
@@ -30,7 +31,7 @@ public class VenueDefaultsTests
         vm.GridVerticalSpacing.Should().Be(VenueLayoutDefaults.GridVerticalSpacing);
         vm.GridOriginX.Should().Be(VenueLayoutDefaults.GridOriginX);
         vm.GridOriginY.Should().Be(VenueLayoutDefaults.GridOriginY);
-        vm.GridSeatsPerDesk.Should().Be(VenueLayoutDefaults.GridSeatsPerDesk);
+        vm.GridDeskGroups.GroupWidths.Should().Equal(2, 2, 2, 2);
         vm.GridIntraDeskSpacing.Should().Be(VenueLayoutDefaults.GridIntraDeskSpacing);
         vm.GridInterDeskSpacing.Should().Be(VenueLayoutDefaults.GridInterDeskSpacing);
         vm.GridAisleWidth.Should().Be(VenueLayoutDefaults.GridAisleWidth);
@@ -90,7 +91,8 @@ public class VenueDefaultsTests
         vm.GridVerticalSpacing.Should().Be(VenueLayoutDefaults.GridVerticalSpacing);
         vm.GridOriginX.Should().Be(VenueLayoutDefaults.GridOriginX);
         vm.GridOriginY.Should().Be(VenueLayoutDefaults.GridOriginY);
-        vm.GridSeatsPerDesk.Should().Be(VenueLayoutDefaults.GridSeatsPerDesk);
+        vm.GridDeskGroups.Should().BeOfType<GridDeskGrouping>();
+        vm.GridDeskGroups.GroupWidths.Should().Equal(new[] { 2, 1 }, "3 列按默认 2 列一组拆为 2+1");
         vm.GridIntraDeskSpacing.Should().Be(VenueLayoutDefaults.GridIntraDeskSpacing);
         vm.GridInterDeskSpacing.Should().Be(VenueLayoutDefaults.GridInterDeskSpacing);
         vm.GridAisleWidth.Should().Be(VenueLayoutDefaults.GridAisleWidth);

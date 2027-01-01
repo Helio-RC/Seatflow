@@ -71,20 +71,22 @@ fill-in-order 模型：独立策略按 Priority 降序执行（先到先得，�
 | 1 | `FixedSeatStrategy` | 100 | 独立 | 锁定固定座位（`IsFixed=true`），后续 `GetEmptySeats()` 自动排除 |
 | 2 | `HeightPriorityStrategy` | 60 | 独立 | 身高从矮到高优先填前排；未填身高者不参与，默认禁用 |
 | 3 | `FrontRowRotationStrategy` | 50 | 独立 | 填充前排座位，Fisher-Yates 随机分布 |
-| — | `DeskMateStrategy` | 50（上下文） | 依赖 | 同桌组协调入座（同行+邻列+同 SeatsPerDesk）；可驱逐 RandomFill 已分配学生，不动先前策略/固定座位；不足时部分入座并警告 |
+| — | `DeskMateStrategy` | 50（上下文） | 依赖 | 同桌组协调入座（同行且同一实际桌组）；可驱逐 RandomFill 已分配学生，不动先前策略/固定座位；不足时部分入座并警告 |
 | — | `GenderRestrictedSeatStrategy` | 45（上下文） | 依赖 | 性别限制座位；不符则重定向到匹配空座，无可用则重掷，耗尽后带警告强制 |
 | — | `GenderDeskMateStrategy` | 44（上下文） | 依赖 | 同桌性别搭配：默认男女搭配（可切同性同桌）；性别未知不判定；不符重掷，耗尽带警告强制 |
 | — | `NoDeskMateStrategy` | 42（上下文） | 依赖 | 「不为同桌」：同一搭配组内任意两人不互为同桌；组内去重、跨组允许；不符重掷，耗尽带警告强制 |
-| — | `NoRepeatDeskMateStrategy` | 40（上下文） | 依赖 | 检查相邻已占用座位的历史同桌重复；重复则重掷，耗尽后带警告强制 |
+| — | `NoRepeatDeskMateStrategy` | 40（上下文） | 依赖 | 检查同桌座位的历史同桌重复；重复则重掷，耗尽后带警告强制 |
 | 4 | `SnakeOrderStrategy` | 10 | 独立 | 确定性填充：排序规则（名单顺序/姓名/身高/性别）+ 升降序 + 蛇形走向与起始方向，默认禁用 |
 | 5 | `RandomFillStrategy` | 1 | 独立+宿主 | 填剩余座位并宿主依赖策略；约束学生（同桌组）优先以减少重掷 |
 | 6 | `DefragStrategy` | 0 | 独立 | “扫地僧”：从后排搬无约束学生补前排空缺（可跨列），默认禁用；警告可能使先前策略结果失效 |
+
+**Grid 同桌分组**：`GridLayoutMetadata.DeskGroupWidths` 保存从左到右每桌的列数（单桌 1-6 列），`GridDeskGrouping` 统一解析桌号、桌边界与最大桌宽；旧文件无该字段时回退 `SeatsPerDesk`。会场页“桌面配置”用分桌尺按列划桌（支持点击两端、鼠标拖动、触屏长按后拖动，点击已划分桌组可解除），未分配列保存时按相邻连续段自动成桌（≤6 列一桌，>6 列按 2 列一桌拆分）。桌内间距与桌间距输入已隐藏，但已保存值仍参与预览几何渲染。同桌相关策略与历史提取统一使用实际桌组：同行且同一桌组内任意两人互为同桌；策略配置块的学生选择框数量取当前会场最大桌宽。OOBE 不展示分桌尺，只保留/按列数适配已有分组，新会场使用默认均匀分组。
 
 **声明式策略配置**：只改 `src/SeatFlow.Core/Strategies/Manifests/*.json`，不动 C#（新增参数或新策略仍需 C# 实现并在 `ApplicationFacade` 接线）。
 顶层字段：`visible`（是否参与管线与 UI）、`isIndependent`（false=依赖策略）、`manifestVersion`、
 `parameters[]`（`NumberInput`/`TextInput`/`ToggleSwitch`/`Dropdown` + `label` 内联 i18n + `defaultValue`/最小最大）、
 `codeBlocks[]`（`dataType`: Student/Venue/Both；`displayMode`: Table/ValuePair；`showSeatPosition`、
-`showStudentPicker`/`showVenuePicker`、`studentPickerCount`、`studentPickerMultiSelect`（多选，成员存 `Values["members"]`）、`seatsPerDeskFromVenue`、
+`showStudentPicker`/`showVenuePicker`、`studentPickerCount`、`studentPickerMultiSelect`（多选，成员存 `Values["members"]`）、`seatsPerDeskFromVenue`（按最大桌宽决定选择框数量）、
 `preventDuplicateInRow`/`preventDuplicateAcrossRows`、`loadTrigger`: Both/Any）。
 运行期消息用 `workspace.LogWarning/LogError(strategyId, displayName, messageKey, args)`，
 `messageKey` 对应 manifest `messages` 的内联 i18n 字典，结果收集在 `SeatingWorkspace.Messages`。

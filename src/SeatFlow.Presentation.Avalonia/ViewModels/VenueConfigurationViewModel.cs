@@ -143,8 +143,17 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     public partial double GridOriginY { get; set; } = VenueLayoutDefaults.GridOriginY;
 
     // ── Grid 桌面配置 ──
+    /// <summary>当前编辑中的同桌分组（可含未分配列；保存时自动补全）。</summary>
     [ObservableProperty]
-    public partial int GridSeatsPerDesk { get; set; } = VenueLayoutDefaults.GridSeatsPerDesk;
+    public partial GridDeskGrouping GridDeskGroups { get; set; } =
+        VenueLayoutDefaults.CreateDefaultGridGrouping(VenueLayoutDefaults.GridColumns);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasGridDeskGroupingError))]
+    public partial string? GridDeskGroupingError { get; set; }
+
+    /// <summary>分桌尺操作错误提示是否可见。</summary>
+    public bool HasGridDeskGroupingError => !string.IsNullOrWhiteSpace(GridDeskGroupingError);
 
     [ObservableProperty]
     public partial double GridIntraDeskSpacing { get; set; } = VenueLayoutDefaults.GridIntraDeskSpacing;
@@ -386,7 +395,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         nameof(GridRows), nameof(GridColumns),
         nameof(GridHorizontalSpacing), nameof(GridVerticalSpacing),
         nameof(GridOriginX), nameof(GridOriginY),
-        nameof(GridSeatsPerDesk), nameof(GridIntraDeskSpacing), nameof(GridInterDeskSpacing),
+        nameof(GridDeskGroups), nameof(GridIntraDeskSpacing), nameof(GridInterDeskSpacing),
         nameof(GridAisleAfterColumns), nameof(GridAisleAfterRows), nameof(GridAisleWidth),
         nameof(GridFrontRowCount), nameof(GridHasPodium), nameof(GridPodiumWidth), nameof(GridPodiumHeight),
         nameof(GridColumnRowCountsSpec), nameof(GridEmptyPositionsSpec),
@@ -699,14 +708,50 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             if (IsPlacingDoors)
                 IsPlacingDoors = false;
             CommitPendingDisabledToggles();
-            var layout = BuildLayoutDefinition();
+            var completedGrouping = GridDeskGroups
+                .AdaptToColumns(GridColumns)
+                .CompleteUnassignedForSave();
+            var layout = BuildLayoutDefinition(completedGrouping);
             await _facade.SaveVenueAsync(item.Id, layout);
+            GridDeskGroupingError = null;
+            if (!ReferenceEquals(completedGrouping, GridDeskGroups))
+            {
+                _suppressEditorTracking = true;
+                try
+                {
+                    GridDeskGroups = completedGrouping;
+                }
+                finally
+                {
+                    _suppressEditorTracking = false;
+                }
+                RecomputePreviewNow();
+            }
             DirtyTracker.MarkClean(BuildDirtySnapshot());
             _logger.LogInformation("会场已保存: {VenueId} - {SeatCount} 座", item.Id, layout.Seats.Count);
 
             await RefreshVenueListAsync(CancellationToken.None);
             StatusMessage = string.Format(Resources.Venue_SavedFmt, layout.Name, layout.Seats.Count);
         }, Resources.Venue_SaveFailed);
+    }
+
+    /// <summary>分桌尺提交：接受有效分组或把拒绝原因转为页面提示。</summary>
+    [RelayCommand]
+    private void CommitDeskGrouping(DeskRulerCommit commit)
+    {
+        if (commit.Grouping is { } grouping && grouping.ColumnCount == GridColumns)
+        {
+            GridDeskGroups = grouping;
+            GridDeskGroupingError = null;
+            return;
+        }
+
+        GridDeskGroupingError = commit.Error switch
+        {
+            DeskRulerEditError.TooWide => Resources.Venue_DeskGroupingTooWide,
+            DeskRulerEditError.AssignedColumns => Resources.Venue_DeskGroupingOverlap,
+            _ => null,
+        };
     }
 
     [RelayCommand]
@@ -1333,10 +1378,12 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     {
         if (SelectedLayoutType == LayoutType.Grid)
         {
+            var previewGrouping = GridDeskGroups.AdaptToColumns(GridColumns);
             var gridSnapshot = VenueGridPreviewBuilder.Build(
-                BuildGridMetadata(GetEffectiveGridEmptyPositions()),
+                BuildGridMetadata(GetEffectiveGridEmptyPositions(), previewGrouping),
                 _pendingGridDisabledToggles,
                 DoorItems.Select(CreateDoorOverlay).ToList(),
+                previewGrouping,
                 out var gridMap);
             return (gridSnapshot, gridMap, DoorPlacementMask.FromGridSeats(gridSnapshot));
         }
@@ -1451,13 +1498,15 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     // 构建 / 辅助
     // ═══════════════════════════════════════════════
 
-    private ClassroomLayoutDefinition BuildLayoutDefinition()
+    private ClassroomLayoutDefinition BuildLayoutDefinition(GridDeskGrouping? gridDeskGrouping = null)
     {
         ClassroomLayoutDefinition layout;
         switch (SelectedLayoutType)
         {
             case LayoutType.Grid:
-                var meta = BuildGridMetadata();
+                var meta = BuildGridMetadata(
+                    emptyPositionsOverride: null,
+                    deskGroupingOverride: gridDeskGrouping);
                 layout = GridLayoutBuilder.BuildGrid(meta);
                 // 按位置匹配旧座位 ID，避免快照中 assignment 引用失效
                 if (_existingGridSeatMap is { Count: > 0 } map)
@@ -1590,10 +1639,14 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             : 0;
     }
 
-    private GridLayoutMetadata BuildGridMetadata(List<GridPosition>? emptyPositionsOverride = null)
+    private GridLayoutMetadata BuildGridMetadata(
+        List<GridPosition>? emptyPositionsOverride = null,
+        GridDeskGrouping? deskGroupingOverride = null)
     {
         var columnRowCounts = ParseIntList(GridColumnRowCountsSpec);
-        return new GridLayoutMetadata
+        var grouping = (deskGroupingOverride ?? GridDeskGroups).AdaptToColumns(GridColumns);
+
+        var metadata = new GridLayoutMetadata
         {
             Rows = GridRows,
             Columns = GridColumns,
@@ -1601,7 +1654,6 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
             VerticalSpacing = GridVerticalSpacing,
             OriginX = GridOriginX,
             OriginY = GridOriginY,
-            SeatsPerDesk = GridSeatsPerDesk,
             IntraDeskSpacing = GridIntraDeskSpacing,
             InterDeskSpacing = GridInterDeskSpacing,
             AisleAfterColumns = ParseIntList(GridAisleAfterColumns),
@@ -1617,6 +1669,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
                 ?? FilterGridEmptyPositions(
                     ParseGridEmptyPositions(GridEmptyPositionsSpec), GridColumns, GridRows, columnRowCounts)
         };
+        grouping.ApplyTo(metadata);
+        return metadata;
     }
 
     private PolarLayoutMetadata BuildPolarMetadata(List<PolarRingAngle>? emptyPositionsOverride = null)
@@ -1649,14 +1703,11 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
     {
         var prevCols = new HashSet<int>(ParseIntList(GridAisleAfterColumns));
         var prevRows = new HashSet<int>(ParseIntList(GridAisleAfterRows));
-        int spd = GridSeatsPerDesk > 0 ? GridSeatsPerDesk : 1;
 
-        // 列过道选项：以桌列为单位，标签取「第 N 列后」，tooltip 保留完整区间语义
-        int deskCols = GridColumns / spd;
+        // 列过道选项：按当前实际桌边界生成，标签取「第 N 列后」，tooltip 保留完整区间语义
         var colTargets = new List<(string Label, int SeatColumn, string ToolTip)>();
-        for (int d = 1; d < deskCols; d++)
+        foreach (int seatCol in GridDeskGroups.GetDeskBoundaryColumns())
         {
-            int seatCol = d * spd; // 过道在该座位列索引之后
             colTargets.Add((
                 string.Format(Resources.Venue_ColAisleFmt, seatCol),
                 seatCol,
@@ -1824,7 +1875,12 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         GridVerticalSpacing = g.VerticalSpacing > 0 ? g.VerticalSpacing : VenueLayoutDefaults.GridVerticalSpacing;
         GridOriginX = g.OriginX > 0 ? g.OriginX : VenueLayoutDefaults.GridOriginX;
         GridOriginY = g.OriginY > 0 ? g.OriginY : VenueLayoutDefaults.GridOriginY;
-        GridSeatsPerDesk = g.SeatsPerDesk > 0 ? g.SeatsPerDesk : VenueLayoutDefaults.GridSeatsPerDesk;
+        GridDeskGroups = g.Columns > 0
+            ? GridDeskGrouping.Resolve(g).AdaptToColumns(GridColumns)
+            : GridDeskGrouping.CreateUniform(
+                GridColumns,
+                g.SeatsPerDesk > 0 ? g.SeatsPerDesk : VenueLayoutDefaults.GridSeatsPerDesk);
+        GridDeskGroupingError = null;
         GridIntraDeskSpacing = g.IntraDeskSpacing > 0 ? g.IntraDeskSpacing : VenueLayoutDefaults.GridIntraDeskSpacing;
         GridInterDeskSpacing = g.InterDeskSpacing > 0 ? g.InterDeskSpacing : VenueLayoutDefaults.GridInterDeskSpacing;
         GridAisleAfterColumns = string.Join(",", g.AisleAfterColumns ?? []);
@@ -1907,7 +1963,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         GridVerticalSpacing = VenueLayoutDefaults.GridVerticalSpacing;
         GridOriginX = VenueLayoutDefaults.GridOriginX;
         GridOriginY = VenueLayoutDefaults.GridOriginY;
-        GridSeatsPerDesk = VenueLayoutDefaults.GridSeatsPerDesk;
+        GridDeskGroups = VenueLayoutDefaults.CreateDefaultGridGrouping(GridColumns);
+        GridDeskGroupingError = null;
         GridIntraDeskSpacing = VenueLayoutDefaults.GridIntraDeskSpacing;
         GridInterDeskSpacing = VenueLayoutDefaults.GridInterDeskSpacing;
         GridAisleAfterColumns = ""; GridAisleAfterRows = "";
@@ -2037,6 +2094,15 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
         if (name is nameof(GridEmptyPositionsSpec) or nameof(PolarEmptyPositionsSpec) or nameof(SelectedLayoutType))
             OnPropertyChanged(nameof(CanClearDisabledSeats));
 
+        if (name == nameof(GridColumns)
+            && !_suppressEditorTracking
+            && GridColumns > 0
+            && GridDeskGroups.ColumnCount != GridColumns)
+        {
+            GridDeskGroups = GridDeskGroups.AdaptToColumns(GridColumns);
+            GridDeskGroupingError = null;
+        }
+
         if (name == nameof(LayoutName))
         {
             MarkEditorChanged(recompute: false);
@@ -2045,7 +2111,7 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
 
         if (EditorPropertyNames.Contains(name))
         {
-            // 行/列/每桌座位数变化时的过道选项重建已移入去抖后的 RecomputePreviewNow（避免逐键重建控件）
+            // 行/列/桌组变化时的过道选项重建已移入去抖后的 RecomputePreviewNow（避免逐键重建控件）
             MarkEditorChanged(recompute: true);
         }
     }
@@ -2079,7 +2145,8 @@ public partial class VenueConfigurationViewModel : ViewModelBase, IPageLifecycle
           .Append(GridRows).Append(',').Append(GridColumns).Append(',')
           .Append(GridHorizontalSpacing).Append(',').Append(GridVerticalSpacing).Append(',')
           .Append(GridOriginX).Append(',').Append(GridOriginY).Append(',')
-          .Append(GridSeatsPerDesk).Append(',').Append(GridIntraDeskSpacing).Append(',').Append(GridInterDeskSpacing).Append(',')
+          .Append(string.Join(",", GridDeskGroups.ColumnDeskNumbers)).Append(',')
+          .Append(GridIntraDeskSpacing).Append(',').Append(GridInterDeskSpacing).Append(',')
           .Append(GridAisleAfterColumns).Append(',').Append(GridAisleAfterRows).Append(',').Append(GridAisleWidth).Append(',')
           .Append(GridFrontRowCount).Append(',').Append(GridHasPodium).Append(',').Append(GridPodiumWidth).Append(',').Append(GridPodiumHeight).Append(',')
           .Append(GridColumnRowCountsSpec).Append(',').Append(GridEmptyPositionsSpec).Append(',')

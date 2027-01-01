@@ -1,3 +1,4 @@
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Workspace;
 using Microsoft.Extensions.Logging;
@@ -7,7 +8,7 @@ namespace SeatFlow.Core.Strategies
 {
     /// <summary>
     /// 同桌不重复策略（依赖策略，在 RandomFill 上下文中执行）。
-    /// 当 RandomFill 随机选出 (student, seat) 对时，此策略检查该座位相邻的已占座位中
+    /// 当 RandomFill 随机选出 (student, seat) 对时，此策略检查该座位的同桌已占座位中
     /// 是否有该学生过去的同桌。若有则请求重掷以尝试其他座位；
     /// 若重掷次数耗尽则强制分配并记录警告。
     /// </summary>
@@ -20,13 +21,14 @@ namespace SeatFlow.Core.Strategies
     /// </para>
     /// <para>
     /// <b>同桌定义</b>
-    /// 使用 <see cref="SeatAdjacencyHelper.AreDeskMates"/> 进行桌边界感知的邻接判定。
-    /// 历史提取也使用相同的邻接逻辑，确保判定一致。
+    /// 使用 <see cref="SeatAdjacencyHelper.AreDeskMates"/> 进行桌组判定。
+    /// 历史提取也使用相同的桌组逻辑，确保判定一致。
     /// </para>
     /// </remarks>
     public class NoRepeatDeskMateStrategy(
         NoRepeatDeskMateConfiguration config,
-        ILogger<NoRepeatDeskMateStrategy>? logger = null) : IDependentSeatingStrategy
+        ILogger<NoRepeatDeskMateStrategy>? logger = null)
+        : DeskGroupingAwareStrategy, IDependentSeatingStrategy
     {
         private readonly NoRepeatDeskMateConfiguration _config = config ?? throw new ArgumentNullException(nameof(config));
         private readonly ILogger<NoRepeatDeskMateStrategy> _logger = logger ?? NullLogger<NoRepeatDeskMateStrategy>.Instance;
@@ -36,9 +38,6 @@ namespace SeatFlow.Core.Strategies
         /// 支持双向 O(1) 查找。
         /// </summary>
         private readonly HashSet<(string A, string B)> _pastDeskMatePairs = [];
-
-        /// <summary>每桌座位数（来自会场 GridLayoutMetadata.SeatsPerDesk），用于桌边界判定。</summary>
-        private int _seatsPerDesk = 2;
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
         public const string DisplayNameConst = "同桌不重复";
@@ -63,9 +62,6 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>使用默认配置创建实例。</summary>
         public NoRepeatDeskMateStrategy() : this(new NoRepeatDeskMateConfiguration()) { }
-
-        /// <summary>同步会场每桌座位数，用于桌边界检查。</summary>
-        public void SetSeatsPerDesk(int count) => _seatsPerDesk = Math.Max(1, count);
 
         /// <summary>
         /// 设置过去的同桌对。由 <c>NoRepeatDeskMateHistoryLoader</c> 在管道执行前调用。
@@ -134,7 +130,7 @@ namespace SeatFlow.Core.Strategies
                 return DependentResult.Approve();
             }
 
-            // 4. 查找 targetSeat 的相邻已占座位（桌边界感知）
+            // 4. 查找 targetSeat 的同桌已占座位（按实际桌组）
             // 注意：排除固定座位（IsFixed=true），因为固定座位由教师手动指定，
             // 其占位者不受同桌不重复策略约束。
             var adjacentOccupied = workspace.FindSeats(s =>
@@ -142,9 +138,9 @@ namespace SeatFlow.Core.Strategies
                 && !s.IsAvailable
                 && s.OccupantId is not null
                 && !s.IsFixed
-                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, _seatsPerDesk));
+                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, DeskGrouping));
 
-            // 5. 检查是否有历史同桌在相邻座位
+            // 5. 检查是否有历史同桌在同一桌
             foreach (var occSeat in adjacentOccupied)
             {
                 if (!pastMates.Contains(occSeat.OccupantId!))
@@ -154,7 +150,7 @@ namespace SeatFlow.Core.Strategies
                 if (context.RerollCount < context.MaxRerolls - 1)
                 {
                     _logger.LogDebug(
-                        "NoRepeatDeskMate：学生 {Student} 的目标座位 {Seat} 旁有过去的同桌 {Mate}，请求重掷",
+                        "NoRepeatDeskMate：学生 {Student} 的目标座位 {Seat} 所在桌有过去的同桌 {Mate}，请求重掷",
                         student.Name, targetSeat.Id, occSeat.OccupantId);
                     return DependentResult.Reject();
                 }
@@ -164,7 +160,7 @@ namespace SeatFlow.Core.Strategies
                     Id, DisplayNameConst, "NoRepeatDeskMate_Forced",
                     student.Id, occSeat.OccupantId!);
                 _logger.LogInformation(
-                    "NoRepeatDeskMate：重掷耗尽，学生 {Student} 强制分配到 {Seat}，与过去同桌 {Mate} 相邻",
+                    "NoRepeatDeskMate：重掷耗尽，学生 {Student} 强制分配到 {Seat}，与过去同桌 {Mate} 再次同桌",
                     student.Name, targetSeat.Id, occSeat.OccupantId);
                 return DependentResult.Approve();
             }

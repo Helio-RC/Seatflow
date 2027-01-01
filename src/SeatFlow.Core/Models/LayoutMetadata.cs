@@ -33,8 +33,20 @@ namespace SeatFlow.Core.Models
         /// <summary>原点 Y 坐标。</summary>
         public double OriginY { get; set; } = 50.0;
 
-        /// <summary>每桌座位数，默认 2。支持 1~6。</summary>
+        /// <summary>旧版每桌座位数，默认 2。仅在新分组字段缺失时作为兼容回退读取。</summary>
         public int SeatsPerDesk { get; set; } = 2;
+
+        /// <summary>
+        /// 从左到右每张桌占用的列数，例如 <c>[1, 2, 3, 2]</c> 表示 1｜2-3｜4-6｜7-8。
+        /// 为空时回退到旧的均匀 <see cref="SeatsPerDesk"/> 分组；单桌最多 6 列。
+        /// </summary>
+        public List<int> DeskGroupWidths
+        {
+            get => _deskGroupWidths;
+            set => _deskGroupWidths = value ?? [];
+        }
+
+        private List<int> _deskGroupWidths = [];
 
         /// <summary>同桌内相邻座位间距（像素），默认 12。</summary>
         public double IntraDeskSpacing { get; set; } = 12.0;

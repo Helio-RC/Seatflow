@@ -1,4 +1,5 @@
 using SeatFlow.Core.Enums;
+using SeatFlow.Core.DomainServices;
 using SeatFlow.Core.Models;
 using SeatFlow.Core.Workspace;
 using Microsoft.Extensions.Logging;
@@ -8,7 +9,7 @@ namespace SeatFlow.Core.Strategies
 {
     /// <summary>
     /// 同桌性别搭配策略（依赖策略，Priority=44，在 RandomFill 上下文中执行）。
-    /// 当 RandomFill 提议 (student, seat) 时，检查目标座位的同桌（同行+邻列+同 SeatsPerDesk）
+    /// 当 RandomFill 提议 (student, seat) 时，检查目标座位的同桌（同行且同一实际桌组）
     /// 已就座者的性别：默认要求男女搭配，可切换为同性同桌。
     /// 不符合则请求重掷；重掷次数耗尽后强制分配并记录警告。
     /// 性别未知（未填写）的学生不参与判定。
@@ -19,13 +20,12 @@ namespace SeatFlow.Core.Strategies
     /// </remarks>
     public class GenderDeskMateStrategy(
         GenderDeskMateStrategy.GenderDeskMateConfiguration config,
-        ILogger<GenderDeskMateStrategy>? logger = null) : IDependentSeatingStrategy
+        ILogger<GenderDeskMateStrategy>? logger = null)
+        : DeskGroupingAwareStrategy, IDependentSeatingStrategy
     {
         private readonly GenderDeskMateConfiguration _config = config ?? throw new ArgumentNullException(nameof(config));
         private readonly ILogger<GenderDeskMateStrategy> _logger = logger ?? NullLogger<GenderDeskMateStrategy>.Instance;
 
-        /// <summary>每桌座位数（来自会场 GridLayoutMetadata.SeatsPerDesk），用于桌边界判定。</summary>
-        private int _seatsPerDesk = 2;
 
         /// <summary>策略展示名称（与 manifest displayName 一致）。</summary>
         public const string DisplayNameConst = "同桌性别搭配";
@@ -50,9 +50,6 @@ namespace SeatFlow.Core.Strategies
 
         /// <summary>使用默认配置创建实例。</summary>
         public GenderDeskMateStrategy() : this(new GenderDeskMateConfiguration()) { }
-
-        /// <summary>同步会场每桌座位数，用于桌边界检查。</summary>
-        public void SetSeatsPerDesk(int count) => _seatsPerDesk = Math.Max(1, count);
 
         /// <inheritdoc />
         public Task<DependentEvaluationResult> EvaluateAsync(
@@ -84,7 +81,7 @@ namespace SeatFlow.Core.Strategies
                 && !s.IsAvailable
                 && s.OccupantId is not null
                 && !s.IsFixed
-                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, _seatsPerDesk));
+                && SeatAdjacencyHelper.AreDeskMates(s, targetSeat, DeskGrouping));
 
             foreach (var mateSeat in deskMateSeats)
             {

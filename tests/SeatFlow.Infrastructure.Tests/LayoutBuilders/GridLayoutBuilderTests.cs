@@ -145,4 +145,42 @@ public class GridLayoutBuilderTests
         seats[35].Row.Should().Be(5);
         seats[35].Column.Should().Be(8);
     }
+
+    [Fact]
+    public void BuildGrid_按不同桌宽写入桌组标识()
+    {
+        var meta = new GridLayoutMetadata
+        {
+            Rows = 2,
+            Columns = 8,
+            DeskGroupWidths = [1, 2, 3, 2],
+        };
+        var layout = GridLayoutBuilder.BuildGrid(meta);
+
+        layout.Seats.Should().HaveCount(16);
+        var row1 = layout.Seats.Cast<GridSeat>().Where(s => s.Row == 1).OrderBy(s => s.Column).ToList();
+        row1.Select(s => s.LogicalGroup).Should().Equal(
+            "",
+            "Desk_R1_D2", "Desk_R1_D2",
+            "Desk_R1_D3", "Desk_R1_D3", "Desk_R1_D3",
+            "Desk_R1_D4", "Desk_R1_D4");
+        row1[0].LogicalGroup.Should().BeEmpty("新自定义分组不为单列桌写桌组标识");
+    }
+
+    [Fact]
+    public void BuildGrid_旧双人桌保持原有桌组标识含尾桌()
+    {
+        var meta = new GridLayoutMetadata
+        {
+            Rows = 1,
+            Columns = 3,
+            SeatsPerDesk = 2,
+        };
+
+        var layout = GridLayoutBuilder.BuildGrid(meta);
+
+        layout.Seats.OfType<GridSeat>().OrderBy(s => s.Column)
+            .Select(s => s.LogicalGroup)
+            .Should().Equal("Desk_R1_D1", "Desk_R1_D1", "Desk_R1_D2");
+    }
 }

@@ -91,7 +91,7 @@ namespace SeatFlow.Core.Strategies
         public bool Approved { get; init; } = true;
 
         /// <summary>
-        /// 策略是否已自行完成分配（包括连携修改相邻座位）。
+        /// 策略是否已自行完成分配（包括连携修改同桌座位）。
         /// 设为 true 时 RandomFill 跳过自己的 TryAssignSeat 调用。
         /// </summary>
         public bool AlreadyHandled { get; init; }

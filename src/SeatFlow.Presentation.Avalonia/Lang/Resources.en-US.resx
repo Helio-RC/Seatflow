@@ -2138,23 +2138,20 @@ Current seating will be overwritten.</value>
   <data name="Venue_DeskConfig" xml:space="preserve">
     <value>Desk configuration</value>
   </data>
-  <data name="Venue_DeskInnerSpacing" xml:space="preserve">
-    <value>Inner desk spacing</value>
+  <data name="Venue_DeskGrouping" xml:space="preserve">
+    <value>Desk grouping</value>
   </data>
-  <data name="Venue_DeskInnerSpacingTooltip" xml:space="preserve">
-    <value>Inner-desk spacing (px), 4-200.</value>
+  <data name="Venue_DeskGroupingHint" xml:space="preserve">
+    <value>One cell per column; consecutive cells form a desk. Click a desk to unassign it. Unassigned columns are completed automatically on save.</value>
   </data>
-  <data name="Venue_DeskSize" xml:space="preserve">
-    <value>People per desk</value>
+  <data name="Venue_DeskGroupingOverlap" xml:space="preserve">
+    <value>Select unassigned columns only; click an existing desk to unassign it first.</value>
   </data>
-  <data name="Venue_DeskSizeTooltip" xml:space="preserve">
-    <value>Seats per desk, 1-6. Usually 2.</value>
+  <data name="Venue_DeskGroupingTooWide" xml:space="preserve">
+    <value>A desk can span at most 6 columns; the selection was cancelled.</value>
   </data>
-  <data name="Venue_DeskSpacing" xml:space="preserve">
-    <value>Desk spacing</value>
-  </data>
-  <data name="Venue_DeskSpacingTooltip" xml:space="preserve">
-    <value>Desk-to-desk spacing (px), 4-400.</value>
+  <data name="Venue_DeskGroupingTooltip" xml:space="preserve">
+    <value>Drag to draw a desk (long-press first on touch), or tap both ends in turn. A desk can span at most 6 columns.</value>
   </data>
   <data name="Venue_DisabledSeats" xml:space="preserve">
     <value>Add disabled seats</value>

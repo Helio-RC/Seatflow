@@ -51,4 +51,13 @@ public class StrategyManifestProviderTests
         ids.Should().Contain("GenderDeskMate");
         ids.Should().Contain("NoDeskMate");
     }
+
+    [Fact]
+    public void DeskMate_保留旧JSON键并读取动态选择框标志()
+    {
+        var manifest = new StrategyManifestProvider().GetBuiltInManifests().Single(m => m.Id == "DeskMate");
+
+        manifest.CodeBlocks.Should().NotBeNull();
+        manifest.CodeBlocks!.Single().StudentPickerCountFromVenue.Should().BeTrue();
+    }
 }

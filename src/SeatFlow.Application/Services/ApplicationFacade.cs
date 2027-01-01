@@ -272,27 +272,15 @@ namespace SeatFlow.Application.Services
                 strategies = [.. strategies.Where(s => request.StrategyIds.Contains(s.Id))];
             }
 
-            // 6b. 同步 FrontRowCount / SeatsPerDesk 到策略配置
+            // 6b. 同步 FrontRowCount / 实际桌组到策略配置
             if (venueLayout?.Metadata is GridLayoutMetadata gridMeta)
             {
                 var frontRowStrategy = strategies.OfType<FrontRowRotationStrategy>().FirstOrDefault();
                 frontRowStrategy?.SetFrontRowCount(gridMeta.FrontRowCount);
 
-                var deskMate = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<DeskMateStrategy>().FirstOrDefault();
-                deskMate?.SetSeatsPerDesk(gridMeta.SeatsPerDesk);
-
-                var noRepeat = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<NoRepeatDeskMateStrategy>().FirstOrDefault();
-                noRepeat?.SetSeatsPerDesk(gridMeta.SeatsPerDesk);
-
-                var genderDeskMate = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<GenderDeskMateStrategy>().FirstOrDefault();
-                genderDeskMate?.SetSeatsPerDesk(gridMeta.SeatsPerDesk);
-
-                var noDeskMate = _serviceProvider.GetServices<IDependentSeatingStrategy>()
-                    .OfType<NoDeskMateStrategy>().FirstOrDefault();
-                noDeskMate?.SetSeatsPerDesk(gridMeta.SeatsPerDesk);
+                var deskGrouping = GridDeskGrouping.Resolve(gridMeta);
+                foreach (var strategy in builtInDependents.OfType<DeskGroupingAwareStrategy>())
+                    strategy.SetDeskGrouping(deskGrouping);
             }
             else if (venueLayout?.Metadata is PolarLayoutMetadata polarMeta)
             {
@@ -2132,6 +2120,7 @@ namespace SeatFlow.Application.Services
                 Rows = rows,
                 Columns = columns,
                 SeatsPerDesk = GetParameter(parameters, "SeatsPerDesk", 1),
+                DeskGroupWidths = GetParameter<List<int>>(parameters, "DeskGroupWidths", []),
                 HorizontalSpacing = GetParameter(parameters, "HorizontalSpacing", 1.0),
                 VerticalSpacing = GetParameter(parameters, "VerticalSpacing", 1.0),
                 IntraDeskSpacing = GetParameter(parameters, "IntraDeskSpacing", 0.0),

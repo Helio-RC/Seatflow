@@ -21,6 +21,24 @@ public class NoDeskMateStrategyTests
     }
 
     [Fact]
+    public async Task EvaluateAsync_三列桌最左与最右仍判为同桌()
+    {
+        var students = StrategyTestHelpers.CreateStudents("a", "b");
+        var seats = StrategyTestHelpers.CreateGridSeats((1, 1), (1, 3));
+        var ws = new SeatingWorkspace(students, [.. seats.Cast<Seat>()]);
+        ws.TryAssignSeat(seats[0].Id, "a", out _);
+
+        var strategy = new NoDeskMateStrategy();
+        strategy.SetDeskGrouping(GridDeskGrouping.FromWidths([3], 3));
+        SetGroups(strategy, ["a", "b"]);
+
+        var result = await strategy.EvaluateAsync(
+            ws, students[1], seats[1], StrategyTestHelpers.CreateContext(), CancellationToken.None);
+
+        result.Approved.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task EvaluateAsync_DifferentGroupDeskMate_ShouldApprove()
     {
         var students = StrategyTestHelpers.CreateStudents("a", "c");
