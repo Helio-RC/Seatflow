@@ -2178,7 +2178,7 @@ Current seating will be overwritten.</value>
     <value>Desk grouping</value>
   </data>
   <data name="Venue_DeskGroupingHint" xml:space="preserve">
-    <value>One cell per column; consecutive cells form a desk. Click a desk to unassign it. Unassigned columns are completed automatically on save.</value>
+    <value>One cell per column; consecutive cells form a desk. Double-click to select a single cell, or hold and drag to select multiple; click an assigned desk to unassign it. Unassigned columns are completed automatically on save.</value>
   </data>
   <data name="Venue_DeskGroupingOverlap" xml:space="preserve">
     <value>Select unassigned columns only; click an existing desk to unassign it first.</value>

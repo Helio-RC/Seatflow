@@ -2185,7 +2185,7 @@
     <value>同桌分组</value>
   </data>
   <data name="Venue_DeskGroupingHint" xml:space="preserve">
-    <value>每列一格，连续格子合并为一桌；点击已划分桌组可解除。未分配的列会在保存时自动补全。</value>
+    <value>每列一格，连续格子合并为一桌；双击以选中单格，按住移动以多选；点击已划分桌组可解除。未分配的列会在保存时自动补全。</value>
   </data>
   <data name="Venue_DeskGroupingOverlap" xml:space="preserve">
     <value>只能选择未分配的列；请先点击已有桌组解除。</value>
