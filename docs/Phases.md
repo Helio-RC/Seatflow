@@ -46,7 +46,7 @@ SeatFlow/
 │   ├── Providers/                       # 接口：IStudentProvider, IVenueRepository 等
 │   ├── DomainServices/                  # ObstacleProcessor, SeatGeometryHelper 等
 │   ├── Storage/                         # ILocalDataStore 存储抽象
-│   ├── Strategies/                      # ISeatingStrategy / IDependentSeatingStrategy + 11 条内置策略
+│   ├── Strategies/                      # ISeatingStrategy / IDependentSeatingStrategy + 12 条内置策略
 │   │   └── Manifests/                   # 声明式配置 JSON
 │   └── Utilities/                       # AttributeBag, CircularHistory
 │
@@ -169,6 +169,7 @@ SeatFlow/
 | 实现 FixedSeatStrategy | 强制固定座位分配 | 配置读取、冲突检测 | 1d |
 | 实现 DeskMateStrategy | ⚠️ 已隐藏：同桌组绑定靠近。实现存在根本性缺陷（见 ADR-006），当前默认不启用。 | 聚类算法（简单贪心） | 2d |
 | 实现 FrontRowRotationStrategy | 基于历史分数轮换前排 | 分数累计算法 | 2d |
+| 实现 RowShiftStrategy | 基于同会场同名单最近快照整排循环移动（仅 Grid） | 位移轨道/缺座跳过/互斥归一化 | 1d |
 | 实现 RandomFillStrategy | 剩余学生随机填充 | Fisher-Yates 随机 | 0.5d |
 | 添加策略配置模型与验证 | 每个策略的配置类与 ValidateConfiguration | FluentValidation | 1d |
 | 实现座位冲突解决器 | IConflictResolver 处理固定座位冲突 | 策略模式 | 1d |

@@ -363,6 +363,34 @@
     <Setter Property="Background" Value="{DynamicResource SfListSelectedBrush}" />
   </Style>
 
+  <!--  策略列表行：自身禁用或宿主未启用时用灰底 + 弱化文本表达，不依赖颜色单一信号  -->
+  <Style Selector="ListBox.sf-strategy-list ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,1" />
+  </Style>
+  <Style Selector="Border.sf-strategy-row">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource SfRadiusSm}" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="Border.sf-strategy-row.sf-disabled">
+    <Setter Property="Background" Value="{DynamicResource SfDisabledSurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.sf-strategy-row.sf-disabled TextBlock">
+    <Setter Property="Opacity" Value="0.6" />
+  </Style>
+  <Style Selector="Border.sf-strategy-row.sf-disabled TextBlock.sf-strategy-state">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Border.sf-strategy-row.sf-disabled Border.sf-strategy-bar">
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="ListBox.sf-strategy-list ListBoxItem:selected Border.sf-strategy-row.sf-disabled">
+    <Setter Property="BorderBrush" Value="{DynamicResource SfAccentBrush}" />
+  </Style>
+
   <!--  ═══════════════ 输入 ═══════════════  -->
 
   <Style Selector="TextBox.sf-input">

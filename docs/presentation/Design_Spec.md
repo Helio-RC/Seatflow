@@ -37,6 +37,7 @@
 | `SfBgColor` | `#F2F4F6` | 页面底 |
 | `SfRailBgColor` / `SfSurfaceColor` | `#FFFFFF` | 侧栏 / 卡片面 |
 | `SfSurface2Color` | `#F6F8FA` | 次级面（数据选择栏等） |
+| `SfDisabledSurfaceColor` | `#E4E9EF` | 禁用行/宿主未启用依赖策略行的灰底 |
 | `SfBorderColor` | `#D9E0E7` | 发丝边框（零装饰阴影） |
 | `SfTextColor` / `SfTextDimColor` / `SfTextFaintColor` | `#16202B` / `#46586B` / `#7B8A9C` | 主 / 次 / 弱文本 |
 | `SfAccentColor` | `#3B5BDB` | 强调（按钮/选中/链接） |
@@ -54,6 +55,7 @@
 | `SfBgColor` | `#0B1020` | 页面底 |
 | `SfRailBgColor` / `SfSurfaceColor` | `#0E1526` / `#121A2E` | 侧栏 / 卡片面 |
 | `SfBorderColor` | `#22304A` | 边框 |
+| `SfDisabledSurfaceColor` | `#16213A` | 禁用行/宿主未启用依赖策略行的灰底 |
 | `SfTextColor` / `SfTextDimColor` | `#E7ECF5` / `#9AA8C0` | 主 / 次文本 |
 | `SfAccentColor` | `#7C93FF` | 强调（暗色提亮） |
 | `SfModalMaskColor` / `SfDoorMaskColor` | `#A6101420` / `#66101420` | 弹层遮罩 / 门模式座位区蒙版（更轻） |

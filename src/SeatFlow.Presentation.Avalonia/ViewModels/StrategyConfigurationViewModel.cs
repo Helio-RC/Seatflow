@@ -22,6 +22,7 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
 {
     private readonly IApplicationFacade _facade;
     private readonly IShellLayoutService _layout;
+    private readonly IDialogGate _dialogGate;
     private readonly ILogger<StrategyConfigurationViewModel> _logger;
 
     // ── M4：生命周期 / 缓存 / 抽屉 ──
@@ -32,6 +33,10 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
     private List<StrategyDisplayInfo> _allDisplayInfos = [];
     private List<DatasetItem> _datasetItems = [];
     private List<DatasetItem> _venueItems = [];
+    private IReadOnlyDictionary<string, HashSet<string>> _exclusiveMap =
+        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+    private readonly HashSet<string> _pendingExclusiveSaveIds = new(StringComparer.Ordinal);
+    private bool _suppressExclusiveAutoDisable;
 
     /// <summary>左侧策略列表面板状态（桌面内联 / 紧凑右抽屉）。</summary>
     public SideDrawerState ListPanel { get; }
@@ -150,10 +155,16 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
     /// </summary>
     public Task InitializationTask => _enterCompletion.Task;
 
-    public StrategyConfigurationViewModel(IApplicationFacade facade, IShellLayoutService layout, IDialogService dialog, ILogger<StrategyConfigurationViewModel>? logger = null) : base(dialog, logger)
+    public StrategyConfigurationViewModel(
+        IApplicationFacade facade,
+        IShellLayoutService layout,
+        IDialogService dialog,
+        IDialogGate dialogGate,
+        ILogger<StrategyConfigurationViewModel>? logger = null) : base(dialog, logger)
     {
         _facade = facade;
         _layout = layout;
+        _dialogGate = dialogGate;
         _logger = logger ?? NullLogger<StrategyConfigurationViewModel>.Instance;
         SelectedDetail = new();
         ListPanel = new SideDrawerState(layout, 0, 260,
@@ -386,6 +397,7 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
         {
             IsLoading = true;
             StatusMessage = Resources.Strategy_Loading;
+            _pendingExclusiveSaveIds.Clear();
 
             var displayInfos = await _facade.GetStrategiesAsync(ct);
             _allDisplayInfos = displayInfos;
@@ -421,7 +433,10 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
                     .Select(d => new StrategyItemViewModel(
                         d.Id, d.DisplayName, d.Source, d.IsBuiltIn,
                         d.Priority, d.DefaultPriority, d.IsEnabled,
-                        isIndependent: false, isDependentChild: true))
+                        isIndependent: false, isDependentChild: true)
+                    {
+                        Host = randomFill
+                    })
                     .ToList();
 
                 // 设置 Children 保留引用（SeatingArrangement 页面使用）
@@ -444,6 +459,7 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
                 AttachChangeTracking(item);
 
             Strategies = new ObservableCollection<StrategyItemViewModel>(items);
+            RebuildExclusiveMap();
 
             // 检测并修复初始优先级冲突（仅独立策略）
             var fixedList = DetectAndFixPriorityConflicts();
@@ -458,6 +474,18 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
             }
             else
                 StatusMessage = string.Format(Resources.Strategy_LoadedFmt, Strategies.Count);
+
+            // 外部配置（手改/导入）可能同时启用互斥策略：保留原有策略并关闭整排移动。
+            var normalized = NormalizeExclusiveStrategiesOnLoad();
+            if (normalized.Count > 0)
+            {
+                await _dialogGate.RunAsync(() => Dialog.ShowWarningAsync(
+                    Resources.Strategy_ExclusiveConflict,
+                    string.Format(
+                        Resources.Strategy_ExclusiveLoadNormalizedFmt,
+                        string.Join("、", normalized))));
+            }
+
             _loaded = true;
         }
         catch (OperationCanceledException)
@@ -492,7 +520,129 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
                     EditPriority = item.Priority;
                 _suppressChangeTracking = false;
             }
+
+            if (e.PropertyName == nameof(StrategyItemViewModel.IsEnabled)
+                && item.Children is { Count: > 0 })
+            {
+                foreach (var child in item.Children)
+                    child.NotifyHostEnabledChanged();
+            }
+
+            if (e.PropertyName == nameof(StrategyItemViewModel.IsEnabled)
+                && item.IsEnabled
+                && !_suppressExclusiveAutoDisable)
+            {
+                ApplyExclusiveAutoDisable(item);
+            }
         };
+    }
+
+    /// <summary>
+    /// 依据当前策略项重建对称互斥图（含依赖策略，供 UI 启用切换时查询）。
+    /// </summary>
+    private void RebuildExclusiveMap()
+    {
+        var entries = Strategies
+            .Select(BuildConflictEntry)
+            .ToList();
+        _exclusiveMap = StrategyConflictRules.BuildConflictMap(entries);
+    }
+
+    private StrategyConflictEntry BuildConflictEntry(StrategyItemViewModel item)
+    {
+        var info = _allDisplayInfos.FirstOrDefault(d => d.Id == item.Id);
+        // 载入归一化与生成侧共用持久化优先级口径；本地启用切换的冲突图不依赖优先级。
+        return new StrategyConflictEntry(item.Id, info?.Priority ?? item.Priority, info?.ExclusiveWith ?? []);
+    }
+
+    /// <summary>
+    /// 载入配置时若发现互斥策略同时启用，保留原有策略、关闭整排移动，并返回被关闭策略名。
+    /// </summary>
+    private List<string> NormalizeExclusiveStrategiesOnLoad()
+    {
+        var entries = Strategies
+            .Select(s =>
+            {
+                var conflict = BuildConflictEntry(s);
+                return new StrategyConflictRules.StrategyActivationEntry(
+                    conflict.Id,
+                    conflict.Priority,
+                    conflict.ExclusiveWith,
+                    s.IsEnabled,
+                    IsVisible: true);
+            })
+            .ToList();
+        var disableIds = StrategyConflictRules.Resolve(entries).DisabledByConflictIds;
+        if (disableIds.Count == 0) return [];
+
+        _suppressExclusiveAutoDisable = true;
+        try
+        {
+            foreach (var item in Strategies.Where(s => disableIds.Contains(s.Id)))
+            {
+                item.IsEnabled = false;
+                _pendingExclusiveSaveIds.Add(item.Id);
+            }
+        }
+        finally
+        {
+            _suppressExclusiveAutoDisable = false;
+        }
+
+        return [.. Strategies
+            .Where(s => disableIds.Contains(s.Id))
+            .Select(s => s.DisplayName)];
+    }
+
+    /// <summary>用户启用某个策略时，自动关闭与它互斥且当前已启用的策略，并给出提示。</summary>
+    private void ApplyExclusiveAutoDisable(StrategyItemViewModel enabledItem)
+    {
+        if (!_exclusiveMap.TryGetValue(enabledItem.Id, out var conflicts) || conflicts.Count == 0)
+            return;
+
+        var toDisable = Strategies
+            .Where(s => s.Id != enabledItem.Id && s.IsEnabled && conflicts.Contains(s.Id))
+            .ToList();
+        if (toDisable.Count == 0) return;
+
+        _suppressExclusiveAutoDisable = true;
+        try
+        {
+            foreach (var item in toDisable)
+                item.IsEnabled = false;
+        }
+        finally
+        {
+            _suppressExclusiveAutoDisable = false;
+        }
+
+        _pendingExclusiveSaveIds.Add(enabledItem.Id);
+        foreach (var item in toDisable)
+            _pendingExclusiveSaveIds.Add(item.Id);
+
+        var names = string.Join("、", toDisable.Select(s => s.DisplayName));
+        var message = string.Format(
+            Resources.Strategy_ExclusiveAutoDisabledFmt,
+            enabledItem.DisplayName,
+            names);
+        StatusMessage = message;
+        _ = ShowExclusiveNoticeAsync(message);
+    }
+
+    /// <summary>
+    /// 通过对话框门显示互斥提示，内部吞掉异常，避免属性变更回调里产生未观察 Task。
+    /// </summary>
+    private async Task ShowExclusiveNoticeAsync(string message)
+    {
+        try
+        {
+            await _dialogGate.RunAsync(
+                () => Dialog.ShowWarningAsync(Resources.Strategy_ExclusiveConflict, message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "显示策略互斥提示失败");
+        }
     }
 
     private async Task LoadDetailAsync(StrategyItemViewModel item)
@@ -648,25 +798,6 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
     // ═══════════════ 优先级冲突验证 ═══════════════
 
     /// <summary>
-    /// 保存单个策略前检查优先级是否与其他策略冲突。
-    /// </summary>
-    private async Task<bool> ValidatePriorityBeforeSaveAsync(StrategyItemViewModel item, int newPriority)
-    {
-        // 只在同类策略中检查冲突（独立 vs 独立，依赖 vs 依赖）
-        var conflict = Strategies.FirstOrDefault(s =>
-            s.Id != item.Id
-            && s.Priority == newPriority
-            && IsSamePriorityGroup(s, item));
-
-        if (conflict is null) return true;
-
-        await Dialog.ShowWarningAsync(
-            Resources.Strategy_PriorityConflict,
-            string.Format(Resources.Strategy_PriorityTakenFmt, newPriority, conflict.DisplayName));
-        return false;
-    }
-
-    /// <summary>
     /// 批量保存前检查所有待保存策略之间及与其余策略的优先级冲突。
     /// </summary>
     private async Task<bool> ValidatePriorityBeforeSaveAllAsync(
@@ -806,7 +937,16 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
     {
         if (SelectedDetail is null || SelectedStrategy is null) return;
 
-        if (!await ValidatePriorityBeforeSaveAsync(SelectedStrategy, EditPriority))
+        var itemsToSave = new List<StrategyItemViewModel> { SelectedStrategy };
+        foreach (var pendingId in _pendingExclusiveSaveIds)
+        {
+            if (pendingId == SelectedStrategy.Id) continue;
+            var pendingItem = Strategies.FirstOrDefault(s => s.Id == pendingId);
+            if (pendingItem is not null && pendingItem.HasChanges)
+                itemsToSave.Add(pendingItem);
+        }
+
+        if (!await ValidatePriorityBeforeSaveAllAsync(itemsToSave, SelectedStrategy.Id, EditPriority))
             return;
 
         var savedName = SelectedDetail.DisplayName;
@@ -820,18 +960,24 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
             SelectedStrategy.Priority = EditPriority;
             SelectedStrategy.IsEnabled = EditIsEnabled;
 
-            var config = new StrategyConfig
+            foreach (var item in itemsToSave)
             {
-                Source = SelectedDetail.Source,
-                Priority = EditPriority,
-                IsEnabled = EditIsEnabled,
-                Parameters = CollectDetailParameters()
-            };
+                bool isSelected = item.Id == SelectedStrategy.Id;
+                var config = new StrategyConfig
+                {
+                    Source = item.Source,
+                    Priority = isSelected ? EditPriority : item.Priority,
+                    IsEnabled = isSelected ? EditIsEnabled : item.IsEnabled,
+                    Parameters = isSelected
+                        ? CollectDetailParameters()
+                        : _allDisplayInfos.FirstOrDefault(d => d.Id == item.Id)?.Parameters ?? []
+                };
+                await _facade.SaveStrategyConfigAsync(item.Id, config, ct);
+                item.MarkClean();
+            }
 
-            await _facade.SaveStrategyConfigAsync(SelectedDetail.Id, config, ct);
             // 回写详情参数缓存，避免切走再切回时显示旧值并用旧值覆盖已保存配置
             SelectedDetail.Parameters = CollectDetailParameters();
-            SelectedStrategy.MarkClean();
             RefreshPriorities();
 
             // 同时保存所有 dirty 的代码块配置（DeskMate、FixedSeat 等）
@@ -842,6 +988,7 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
             }
 
             _hasDetailChanges = false;
+            _pendingExclusiveSaveIds.Clear();
             OnPropertyChanged(nameof(HasChanges));
             StatusMessage = string.Format(Resources.Strategy_SavedFmt, savedName);
         }
@@ -923,6 +1070,7 @@ public partial class StrategyConfigurationViewModel : ViewModelBase, IPageLifecy
             }
 
             _hasDetailChanges = false;
+            _pendingExclusiveSaveIds.Clear();
             OnPropertyChanged(nameof(HasChanges));
             StatusMessage = string.Format(Resources.Strategy_SavedCountFmt, dirtyItems.Count);
         }

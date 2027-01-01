@@ -18,7 +18,8 @@ namespace SeatFlow.Core.Strategies
     /// <item>低 Priority（后执行）= 在剩余空座中工作。最终兜底策略确保全场填满</item>
     /// </list>
     /// <para>
-    /// 内置策略：FixedSeat(100) → FrontRowRotation(50) → DeskMate(50) → RandomFill(1)。
+    /// 内置策略：FixedSeat(100) → RowShift(90，仅 Grid，与填座策略互斥) → FrontRowRotation(50) →
+    /// DeskMate(50) → RandomFill(1)。完整列表见 AGENTS.md 的策略管道表。
     /// 策略间的冲突解决 = Priority 数值本身——先到先得。
     /// 参见 docs/adr/ADR-006.md。
     /// </para>
@@ -34,8 +35,8 @@ namespace SeatFlow.Core.Strategies
         /// <summary>
         /// 执行优先级，数值越大越先执行（降序）。
         /// 管道采用"按优先级填空"模型：先执行的策略先占用座位，后执行的在剩余空座中择优。
-        /// 内置策略：FixedSeat=100（锁定固定座）, FrontRowRotation=50（填前排）,
-        /// DeskMate=50（同桌分组）, RandomFill=1（最终兜底）。
+        /// 内置策略：FixedSeat=100（锁定固定座）, RowShift=90（整排移动，仅 Grid）,
+        /// FrontRowRotation=50（填前排）, DeskMate=50（同桌分组）, RandomFill=1（最终兜底）。
         /// </summary>
         int Priority { get; set; }
 

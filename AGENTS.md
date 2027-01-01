@@ -37,7 +37,7 @@ dotnet run --project src/SeatFlow.Desktop      # 启动桌面应用
   双范式共存：视图层保持普通 `UserControl`；新 VM 可用 `ReactiveObject`/`[Reactive]`/`ReactiveCommand`/`WhenAnyValue`，
   存量 VM 仍以 CTK 源生成器为主。决策见 `docs/adr/ADR-014`。解决方案文件为 `SeatFlow.slnx`（XML 格式）。
 - **分层（自底向上）**：
-  - **Core** — 领域实体、策略接口与 11 个内置实现、领域服务、`SeatingWorkspace`、数据提供者接口。
+  - **Core** — 领域实体、策略接口与 12 个内置实现、领域服务、`SeatingWorkspace`、数据提供者接口。
   - **Infrastructure** — CSV/XLSX/JSON 读写（EPPlus 8）、导出器（Excel/CSV/PDF/图片）、三种布局构建器、仓储、迁移系统。
   - **Application** — `IApplicationFacade`（UI 唯一入口）、`StrategyExecutionPipeline`、撤销/重做命令、DI 注册。
   - **Presentation.Avalonia** — 共享 UI 类库（`net10.0;net10.0-browser`）。
@@ -69,16 +69,21 @@ fill-in-order 模型：独立策略按 Priority 降序执行（先到先得，�
 | 顺序 | 策略 | Priority | 类型 | 作用 |
 |---|---|---|---|---|
 | 1 | `FixedSeatStrategy` | 100 | 独立 | 锁定固定座位（`IsFixed=true`），后续 `GetEmptySeats()` 自动排除 |
-| 2 | `HeightPriorityStrategy` | 60 | 独立 | 身高从矮到高优先填前排；未填身高者不参与，默认禁用 |
-| 3 | `FrontRowRotationStrategy` | 50 | 独立 | 填充前排座位，Fisher-Yates 随机分布 |
+| 2 | `RowShiftStrategy` | 90 | 独立 | 基于同会场同名单最近已保存快照整排循环移动（仅 Grid）；默认禁用 |
+| 3 | `HeightPriorityStrategy` | 60 | 独立 | 身高从矮到高优先填前排；未填身高者不参与，默认禁用 |
+| 4 | `FrontRowRotationStrategy` | 50 | 独立 | 填充前排座位，Fisher-Yates 随机分布 |
 | — | `DeskMateStrategy` | 50（上下文） | 依赖 | 同桌组协调入座（同行且同一实际桌组）；可驱逐 RandomFill 已分配学生，不动先前策略/固定座位；不足时部分入座并警告 |
 | — | `GenderRestrictedSeatStrategy` | 45（上下文） | 依赖 | 性别限制座位；不符则重定向到匹配空座，无可用则重掷，耗尽后带警告强制 |
 | — | `GenderDeskMateStrategy` | 44（上下文） | 依赖 | 同桌性别搭配：默认男女搭配（可切同性同桌）；性别未知不判定；不符重掷，耗尽带警告强制 |
 | — | `NoDeskMateStrategy` | 42（上下文） | 依赖 | 「不为同桌」：同一搭配组内任意两人不互为同桌；组内去重、跨组允许；不符重掷，耗尽带警告强制 |
 | — | `NoRepeatDeskMateStrategy` | 40（上下文） | 依赖 | 检查同桌座位的历史同桌重复；重复则重掷，耗尽后带警告强制 |
-| 4 | `SnakeOrderStrategy` | 10 | 独立 | 确定性填充：排序规则（名单顺序/姓名/身高/性别）+ 升降序 + 蛇形走向与起始方向，默认禁用 |
-| 5 | `RandomFillStrategy` | 1 | 独立+宿主 | 填剩余座位并宿主依赖策略；约束学生（同桌组）优先以减少重掷 |
-| 6 | `DefragStrategy` | 0 | 独立 | “扫地僧”：从后排搬无约束学生补前排空缺（可跨列），默认禁用；警告可能使先前策略结果失效 |
+| 5 | `SnakeOrderStrategy` | 10 | 独立 | 确定性填充：排序规则（名单顺序/姓名/身高/性别）+ 升降序 + 蛇形走向与起始方向，默认禁用 |
+| 6 | `RandomFillStrategy` | 1 | 独立+宿主 | 填剩余座位并宿主依赖策略；约束学生（同桌组）优先以减少重掷 |
+| 7 | `DefragStrategy` | 0 | 独立 | “扫地僧”：从后排搬无约束学生补前排空缺（可跨列），默认禁用；警告可能使先前策略结果失效 |
+
+**整排移动行为**：作为与随机填充并列的独立完整模式运行，不依赖 `RandomFill`，也不运行挂在 `RandomFill` 下的依赖策略。基准 = 同 `LayoutId` + 同 `DatasetId` 的最近已保存快照（必须内嵌至少一个座位的 Grid 会场布局）；按方向与参数在 Grid 逻辑行列范围内循环移动，当前不存在、新增（基准布局中不存在）或固定座位不进入循环，基准中已存在的空座位参与循环。未找到可用基准时纯随机初始化，并在 UI 层仅这一次自动保存快照；临时修改态跳过自动保存并提示手动保存。后续结果仍需手动保存，上一轮整排移动结果未保存时生成会被提示并阻止，连续生成在该模式下禁用。非 Grid 会场直接阻止生成。因原座位缺座/禁用/已固定给他人而无法安排的学生保留未分配并告警。
+
+**固定座位恒先**：`StrategyExecutionPipeline` 将 `FixedSeat` 排在所有策略之前（即使用户调低其显示优先级），保证 `IsFixed` 先锁定、后续策略不移动固定座位。
 
 **Grid 同桌分组**：`GridLayoutMetadata.DeskGroupWidths` 保存从左到右每桌的列数（单桌 1-6 列），`GridDeskGrouping` 统一解析桌号、桌边界与最大桌宽；旧文件无该字段时回退 `SeatsPerDesk`。会场页“桌面配置”用分桌尺按列划桌（支持点击两端、鼠标拖动、触屏长按后拖动，点击已划分桌组可解除），未分配列保存时按相邻连续段自动成桌（≤6 列一桌，>6 列按 2 列一桌拆分）。桌内间距与桌间距输入已隐藏，但已保存值仍参与预览几何渲染。同桌相关策略与历史提取统一使用实际桌组：同行且同一桌组内任意两人互为同桌；策略配置块的学生选择框数量取当前会场最大桌宽。OOBE 不展示分桌尺，只保留/按列数适配已有分组，新会场使用默认均匀分组。
 
@@ -87,11 +92,13 @@ fill-in-order 模型：独立策略按 Priority 降序执行（先到先得，�
 `parameters[]`（`NumberInput`/`TextInput`/`ToggleSwitch`/`Dropdown` + `label` 内联 i18n + `defaultValue`/最小最大）、
 `codeBlocks[]`（`dataType`: Student/Venue/Both；`displayMode`: Table/ValuePair；`showSeatPosition`、
 `showStudentPicker`/`showVenuePicker`、`studentPickerCount`、`studentPickerMultiSelect`（多选，成员存 `Values["members"]`）、`seatsPerDeskFromVenue`（按最大桌宽决定选择框数量）、
-`preventDuplicateInRow`/`preventDuplicateAcrossRows`、`loadTrigger`: Both/Any）。
+`preventDuplicateInRow`/`preventDuplicateAcrossRows`、`loadTrigger`: Both/Any）、
+`exclusiveWith`（通用互斥声明，对称生效）。
 运行期消息用 `workspace.LogWarning/LogError(strategyId, displayName, messageKey, args)`，
 `messageKey` 对应 manifest `messages` 的内联 i18n 字典，结果收集在 `SeatingWorkspace.Messages`。
 配置行加载按「有值的选择器才参与匹配」：`dataType: Both` 仅选数据集即加载（会场为通配），再选会场收窄；
 学生选择经 `_pendingSelections` 延迟到名单加载后回填。详见 `docs/adr/ADR-006`。
+**策略互斥**：`RowShift` 在 manifest 中声明与 `RandomFill`、`FrontRowRotation`、`HeightPriority`、`SnakeOrder`、`Defrag` 互斥（与 `FixedSeat` 不互斥）。策略页启用任一方时自动关闭互斥项并提示；载入手改/导入配置若发现互斥策略同时启用，保留原有策略并关闭声明方（双方都声明时保留优先级高者，同优先级双方关闭），依赖策略一并参与解析；生成前 Application 层先于请求策略过滤做同一归一化，避免非法组合执行。UI 的生成前判定复用 `IApplicationFacade.GetEffectiveStrategySelectionAsync`。详见 `docs/adr/ADR-017`。
 
 ### 页面生命周期与横切服务
 
@@ -219,6 +226,7 @@ Grid 座位按**行主序**生成（RandomFill 逐行填充的前提）。
 **快照**：创建时把完整布局嵌入 `Metadata["venueLayout"]`（预览自包含，会场被删/改不破坏旧快照）；
 `venueHash` 对比现行会场做完整性提示（会场删除=红、布局变更=黄、数据变更=黄并高亮）；回滚前按完整性弹窗恢复/导入会场。
 `AppSettings.MaxSnapshotsPerVenue`（默认 30，0=不限）超限自动删最旧。
+**整排移动快照契约**：读取同会场 + 同名单的最近已保存快照，排除带 `snapshotKind=rollbackBackup` 的回滚前自动备份；最新匹配快照缺少嵌入会场布局，或嵌入布局不是至少一个座位的 Grid 时视为无可用基准（不回溯旧快照）。首次无基准的随机初始化由 UI 自动保存一份快照（临时修改态跳过）；后续移动不自动保存，待用户手动保存。整排移动按嵌入布局的座位集合识别新增座位（不参与循环、保持为空）。回滚完成会写入一份带 `snapshotKind=rollbackResult` 的恢复态普通快照（可作下次基准），使下一次整排移动以回滚后的可见状态为基准。
 
 **会场**：编辑保存时按位置复用座位 ID（`(Row,Column)` / `(Ring,Angle)` 映射），避免快照 `SeatAssignments` 失效。新建会场统一由 `VenueLayoutDefaults` 提供 Grid 默认参数（OOBE 与会场页一致），ID 为 8 位、名称为 `新会场_<id>`。列表摘要轻量解析名称/布局类型/座位数（`VenueSummary`），不反序列化座位。Grid/Polar 门在会场页按「选择门的位置」进入点击模式（点预览放门/点已有门删除，列表内联改名或垃圾桶删除；门名存 `Obstacle.Label`，门 Id 往返复用；门列表非空时新门默认名递增、清空全部门后从「门 1」重来）；门只允许放在座位区（含内部过道）之外，门模式下座位区覆盖 `SfDoorMaskBrush` 模糊蒙版（Polar 圆盘按座位/讲台内容范围裁剪），点击蒙版内不新增、已有门仍可点击删除；点击可落在当前板面外的画布留白，预览板面会按包含门的包围盒自动扩展（删除外扩门后收回）。门模式与禁用座位拾取互斥，保存/切换布局/切换或新建会场/离开页面都会退出模式。预览在编辑区实际宽度 ≥900px 时固定于右侧（配置列独立滚动），窄屏在配置下方；窄屏进入两种选择模式会把整张预览卡片（标题、提示与画布）滚入视口。Freeform 坐标表（含门的坐标编辑）保持不变。
 
@@ -244,4 +252,4 @@ Grid 座位按**行主序**生成（RandomFill 逐行填充的前提）。
 - 其他关键文档：`ARCHITECTURE.md`、`docs/Phases.md`、`CONTRIBUTING.md`、`CHANGELOG.md`、
   `docs/UI_REFACTOR.md`（UI 重构记录）、`docs/presentation/Design_Spec.md`、`docs/presentation/DragDrop.md`、
   `docs/presentation/Fluent_Icons.md`、`docs/WebDeployment.md`、`docs/ONBOARDING_GUIDE.md`、
-  `docs/StrategyDataResilience.md`、`docs/adr/`（ADR-001 ~ ADR-016）。
+  `docs/StrategyDataResilience.md`、`docs/adr/`（ADR-001 ~ ADR-017）。

@@ -37,6 +37,39 @@ public class StrategyExecutionPipelineTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_FixedSeatAlwaysRunsFirstAndMarksExecuted()
+    {
+        var fixedSeat = Substitute.For<ISeatingStrategy>();
+        fixedSeat.Id.Returns(FixedSeatStrategy.StrategyId);
+        fixedSeat.Name.Returns("FixedSeat");
+        fixedSeat.Priority.Returns(1); // 即使被调低，也必须先执行
+        fixedSeat.IsEnabled.Returns(true);
+        fixedSeat.ExecuteAsync(Arg.Any<SeatingWorkspace>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new StrategyExecutionResult { Success = true }));
+
+        var highPriority = Substitute.For<ISeatingStrategy>();
+        highPriority.Id.Returns("HighPriority");
+        highPriority.Name.Returns("HighPriority");
+        highPriority.Priority.Returns(100);
+        highPriority.IsEnabled.Returns(true);
+        highPriority.ExecuteAsync(Arg.Any<SeatingWorkspace>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new StrategyExecutionResult { Success = true }));
+
+        var pipeline = new StrategyExecutionPipeline([highPriority, fixedSeat]);
+        var workspace = new SeatingWorkspace(new List<Student>(), new List<Seat>());
+
+        await pipeline.ExecuteAsync(workspace, cancellationToken: CancellationToken.None);
+
+        Received.InOrder(() =>
+        {
+            fixedSeat.ExecuteAsync(workspace, Arg.Any<CancellationToken>());
+            highPriority.ExecuteAsync(workspace, Arg.Any<CancellationToken>());
+        });
+        workspace.WasStrategyExecuted(FixedSeatStrategy.StrategyId).Should().BeTrue();
+        workspace.WasStrategyExecuted("HighPriority").Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_DisabledStrategyNotCalled()
     {
         var strat = Substitute.For<ISeatingStrategy>();

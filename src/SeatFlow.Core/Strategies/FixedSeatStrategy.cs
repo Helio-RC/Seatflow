@@ -27,7 +27,10 @@ namespace SeatFlow.Core.Strategies
         public const string DisplayNameConst = "固定座位";
 
         /// <summary>策略 ID："FixedSeat"。</summary>
-        public string Id { get; } = "FixedSeat";
+        public const string StrategyId = "FixedSeat";
+
+        /// <summary>策略 ID："FixedSeat"。</summary>
+        public string Id { get; } = StrategyId;
 
         /// <summary>策略名称："FixedSeat"。</summary>
         public string Name { get; } = "FixedSeat";

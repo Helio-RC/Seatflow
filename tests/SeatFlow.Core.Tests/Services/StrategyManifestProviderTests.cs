@@ -10,7 +10,7 @@ public class StrategyManifestProviderTests
         var provider = new StrategyManifestProvider();
         var manifests = provider.GetBuiltInManifests();
         manifests.Should().NotBeNull();
-        manifests.Should().HaveCount(11);
+        manifests.Should().HaveCount(12);
     }
 
     [Fact]
@@ -50,6 +50,7 @@ public class StrategyManifestProviderTests
         ids.Should().Contain("SnakeOrder");
         ids.Should().Contain("GenderDeskMate");
         ids.Should().Contain("NoDeskMate");
+        ids.Should().Contain("RowShift");
     }
 
     [Fact]

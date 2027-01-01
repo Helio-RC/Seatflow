@@ -163,6 +163,7 @@ namespace SeatFlow.Application.Services
                     sp.GetRequiredService<ILogger<SeatingSnapshotRepository>>()));
             services.AddSingleton<FrontRowHistoryLoader>();
             services.AddSingleton<NoRepeatDeskMateHistoryLoader>();
+            services.AddSingleton<RowShiftHistoryLoader>();
             services.AddSingleton<IApplicationFacade, ApplicationFacade>();
 
 
@@ -177,6 +178,8 @@ namespace SeatFlow.Application.Services
                 new HeightPriorityStrategy.HeightPriorityConfiguration(), sp.GetRequiredService<ILogger<HeightPriorityStrategy>>()));
             services.AddSingleton<ISeatingStrategy>(sp => new SnakeOrderStrategy(
                 new SnakeOrderStrategy.SnakeOrderConfiguration(), sp.GetRequiredService<ILogger<SnakeOrderStrategy>>()));
+            services.AddSingleton<ISeatingStrategy>(sp => new RowShiftStrategy(
+                new RowShiftStrategy.RowShiftConfiguration(), sp.GetRequiredService<ILogger<RowShiftStrategy>>()));
 
             // 注册 Defrag 策略（Priority=0，在 RandomFill 之后最后执行）
             services.AddSingleton<ISeatingStrategy>(sp => new DefragStrategy(

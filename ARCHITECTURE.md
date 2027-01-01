@@ -152,6 +152,12 @@ public class SeatingSnapshot
 }
 ```
 
+**整排移动的快照消费契约**：按同 `LayoutId` + 同 `DatasetId` 取最近已保存快照，且排除
+`Metadata["snapshotKind"] == "rollbackBackup"` 的回滚前自动备份；最新匹配快照缺少嵌入会场布局，
+或嵌入布局不是至少一个座位的 Grid 时视为无可用基准（不回溯旧快照）。无基准时整排移动随机初始化，UI 仅对首次初始化自动保存快照
+（临时修改态跳过、提示手动保存）。回滚完成会额外写入一份恢复态普通快照，使回滚后的可见状态
+成为后续整排移动的基准（该快照带 `snapshotKind=rollbackResult`）；回滚前备份只用于撤销回滚，不参与轮换。
+
 ---
 
 四、策略引擎设计
@@ -229,6 +235,7 @@ Handled 后仍继续运行后续依赖策略以供检查/警告。
 ```
 独立策略 Priority 降序 →
   FixedSeat(100)         ← 最先执行：锁定固定座位（IsFixed=true，后续 GetEmptySeats() 自动排除）
+  RowShift(90)           ← 整排移动：读取同会场+同名单最近已保存快照，仅 Grid；与填座策略互斥
   FrontRowRotation(50)  ← 第二执行：在非固定空座中填前排
   RandomFill(1)       ← 兜底填充：
     └─ 内部上下文 (依赖策略按 Priority 降序) →
@@ -240,16 +247,27 @@ Handled 后仍继续运行后续依赖策略以供检查/警告。
 
 > **关键设计决策**：高 Priority = 先执行 = 优先挑选座位。冲突解决 = Priority 数值（先到先得）。
 > 该模型是妥协方案——"后可覆盖"模型因 Workspace API 限制不可行，详见 docs/adr/ADR-006.md。
+> 例外：`FixedSeat` 在管线中恒先执行（即使用户调低其显示优先级），确保固定座位先锁定；
+> 策略执行成功后会在工作区记录结构化执行事实（`WasStrategyExecuted` / `WasStrategyBootstrapped`），UI 不依赖消息键判断来源。
+> RowShift 是完整轮换模式：启用时与 RandomFill/FrontRowRotation/HeightPriority/SnakeOrder/Defrag 互斥
+> （manifest `exclusiveWith`，固定座位不互斥）；它不依赖 RandomFill，也不运行挂在 RandomFill 下的依赖策略。
+> 详见 docs/adr/ADR-017.md。
 
 ```csharp
 public class StrategyExecutionPipeline
 {
     public async Task<SeatingPlan> ExecuteAsync(SeatingWorkspace workspace, CancellationToken cancellationToken)
     {
-        foreach (var strategy in _strategies.OrderByDescending(s => s.Priority).Where(s => s.IsEnabled))
+        var enabled = _strategies
+            .Where(s => s.IsEnabled)
+            .OrderByDescending(s => s.Id == FixedSeatStrategy.StrategyId)
+            .ThenByDescending(s => s.Priority);
+        foreach (var strategy in enabled)
         {
             var result = await strategy.ExecuteAsync(workspace, cancellationToken);
-            if (!result.Success)
+            if (result.Success)
+                workspace.MarkStrategyExecuted(strategy.Id);
+            else
             {
                 failedStrategies.Add($"{strategy.Name}({strategy.Id}): {result.Message}");
                 workspace.LogError(strategy.Id, strategy.Name, "Pipeline_ExecFailed", result.Message);
@@ -265,6 +283,7 @@ public class StrategyExecutionPipeline
 | 策略 | Priority | 类型 | 职责 |
 |------|----------|------|------|
 | FixedSeatStrategy | 100 | 独立 | 最先执行，锁定固定座位（IsFixed=true），后续策略的 GetEmptySeats() 自动排除 |
+| RowShiftStrategy | 90 | 独立 | 以同会场+同名单最近已保存快照为基准整排循环移动（仅 Grid）；无可用基准时纯随机初始化；与填座策略互斥 |
 | HeightPriorityStrategy | 60 | 独立 | 身高从矮到高优先填充前排（网格最小行/环形最内圈/自由点最小行）；未填身高的学生不参与，由后续策略兜底 |
 | FrontRowRotationStrategy | 50 | 独立 | 在非固定空座中识别前排，按需求分数选出学生后 Fisher-Yates 洗牌，随机分布在各列 |
 | DeskMateStrategy | 50 (context) | 依赖 | 在 RandomFill 中协调同桌组分配，同行且同一实际桌组（组内任意两人互为同桌）；可腾挪 RandomFill 已分配学生但不移动前序策略安置者 |
@@ -286,6 +305,7 @@ public class StrategyExecutionPipeline
 visible               ← 策略可见性（默认 true，false 时策略在 UI 和执行管道中完全排除）
 isIndependent         ← 是否为独立策略（默认 true）。false 时策略以依赖策略形式在 RandomFill 上下文中执行
 manifestVersion       ← Manifest 文件格式版本号（用于运行时版本兼容性校验，Manifest 不走 FileMigrationService）
+exclusiveWith[]       ← 与其它策略 ID 的通用互斥声明（对称生效；UI 启用时自动关闭对方，载入冲突配置保留原有策略）
 parameters[]          ← 策略级全局参数（NumberInput/TextInput/ToggleSwitch/Dropdown）
 codeBlocks[]          ← 按数据集/会场的配置块（Table/ValuePair 模式）
   ├── dataType        ← Student | Venue | Both
@@ -298,6 +318,10 @@ codeBlocks[]          ← 按数据集/会场的配置块（Table/ValuePair 模�
   └── fields[]        ← 自定义字段定义
 messages[]             ← 策略执行消息 i18n 模板（{ "zh-CN": "{0}...", "en-US": "{0}..." }）
 ```
+
+**互斥归一化：** 策略页启用某项时关闭 `exclusiveWith` 中当前已启用的策略并提示；
+载入外部配置/生成前若互斥策略同时启用，则保留原有策略并关闭声明方（当前为整排移动），
+避免非法组合静默执行。实现见 `SeatFlow.Core.Strategies.StrategyConflictRules`。
 
 **i18n 方案：** 所有用户可见文字在 manifest 中以内嵌词典存储：
 `{ "zh-CN": "历史惩罚权重", "en-US": "History Penalty Weight" }`。
@@ -483,7 +507,7 @@ Web 端存储异常 提示浏览器存储（IndexedDB）不可用或容量不足
 阶段 内容 产出
 Phase 1 领域建模、基础架构搭建 核心实体、DI 配置、网格布局
 Phase 2 数据加载与导出 Xlsx/Csv 读取、Excel 导出
-Phase 3 内置策略实现 11 策略（FixedSeat, HeightPriority, FrontRowRotation, SnakeOrder, RandomFill, Defrag + 依赖 DeskMate, GenderRestrictedSeat, GenderDeskMate, NoDeskMate, NoRepeatDeskMate）
+Phase 3 内置策略实现 12 策略（FixedSeat, RowShift, HeightPriority, FrontRowRotation, SnakeOrder, RandomFill, Defrag + 依赖 DeskMate, GenderRestrictedSeat, GenderDeskMate, NoDeskMate, NoRepeatDeskMate）
 Phase 4 插件系统（已取消） 2.0.0 移除插件机制，改为内置策略 + issue 提议
 Phase 5 脚本支持（已取消） 随插件系统一并移除（ADR-013）
 Phase 6 高级布局 + 拖放 圆形/扇形/自由点、拖拽换座、CanvasZoomPan

@@ -6,7 +6,7 @@ namespace SeatFlow.Core.Logging;
 /// </summary>
 public static class LogModule
 {
-    /// <summary>排座策略模块：FixedSeat / RandomFill / Defrag / DeskMate / GenderRestrictedSeat / NoRepeatDeskMate / FrontRowRotation</summary>
+    /// <summary>排座策略模块：FixedSeat / RowShift / RandomFill / Defrag / DeskMate / GenderRestrictedSeat / NoRepeatDeskMate / FrontRowRotation</summary>
     public const string Strategies = "Core.Strategies";
 
     /// <summary>导出模块：Excel / CSV / PDF / Image</summary>

@@ -53,6 +53,7 @@ public class ServiceCollectionExtensionsTests : IDisposable
         strategies.Should().Contain(s => s is FixedSeatStrategy);
         strategies.Should().Contain(s => s is RandomFillStrategy);
         strategies.Should().Contain(s => s is FrontRowRotationStrategy);
+        strategies.Should().Contain(s => s is RowShiftStrategy);
 
         // 依赖策略（在 RandomFill 上下文中执行）
         var dependentStrategies = provider.GetServices<IDependentSeatingStrategy>().ToList();
@@ -69,6 +70,8 @@ public class ServiceCollectionExtensionsTests : IDisposable
         provider.GetService<ISeatingSnapshotRepository>().Should().NotBeNull();
         // 场地仓储
         provider.GetService<IVenueRepository>().Should().NotBeNull();
+        // 整排移动基准快照加载器
+        provider.GetService<RowShiftHistoryLoader>().Should().NotBeNull();
         // 应用设置仓储
         provider.GetService<IAppSettingsRepository>().Should().NotBeNull();
         // 学生数据集仓储

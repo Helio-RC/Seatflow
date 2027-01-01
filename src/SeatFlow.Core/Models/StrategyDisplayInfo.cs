@@ -37,6 +37,9 @@ public sealed class StrategyDisplayInfo
     /// <summary>是否为独立策略（来自 manifest isIndependent）。默认 true。false 时在 RandomFill 上下文中执行。</summary>
     public bool IsIndependent { get; init; } = true;
 
+    /// <summary>与之互斥的策略 ID（来自 manifest exclusiveWith，双向生效）。</summary>
+    public List<string> ExclusiveWith { get; init; } = [];
+
     /// <summary>依赖策略的子策略列表（仅当此策略是宿主时使用，如 RandomFill）。</summary>
     public List<StrategyDisplayInfo> DependentChildren { get; set; } = [];
 

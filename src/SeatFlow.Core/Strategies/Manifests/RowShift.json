@@ -1,0 +1,109 @@
+{
+    "id": "RowShift",
+    "name": "RowShift",
+    "displayName": "整排移动",
+    "version": "1.0.0",
+    "manifestVersion": "1.0",
+    "description": "以同一会场、同一名单的最近已保存排座结果为基准，按指定方向整排循环移动学生。仅支持 Grid 会场；启用后取代随机填充等填座策略。",
+    "author": "SeatFlow Team",
+    "category": "rotation",
+    "defaultPriority": 90,
+    "defaultEnabled": false,
+    "visible": true,
+    "capabilities": [],
+    "isIndependent": true,
+    "exclusiveWith": [
+        "RandomFill",
+        "FrontRowRotation",
+        "HeightPriority",
+        "SnakeOrder",
+        "Defrag"
+    ],
+    "parameters": [
+        {
+            "name": "Direction",
+            "fieldType": "Dropdown",
+            "label": { "zh-CN": "移动方向", "en-US": "Move Direction" },
+            "defaultValue": "Forward",
+            "dropdownValues": [
+                "Forward",
+                "Backward",
+                "DiagonalForwardLeft",
+                "DiagonalForwardRight",
+                "DiagonalBackwardLeft",
+                "DiagonalBackwardRight"
+            ],
+            "dropdownLabels": {
+                "Forward": { "zh-CN": "向前", "en-US": "Forward" },
+                "Backward": { "zh-CN": "向后", "en-US": "Backward" },
+                "DiagonalForwardLeft": { "zh-CN": "斜前左", "en-US": "Diagonal forward-left" },
+                "DiagonalForwardRight": { "zh-CN": "斜前右", "en-US": "Diagonal forward-right" },
+                "DiagonalBackwardLeft": { "zh-CN": "斜后左", "en-US": "Diagonal backward-left" },
+                "DiagonalBackwardRight": { "zh-CN": "斜后右", "en-US": "Diagonal backward-right" }
+            }
+        },
+        {
+            "name": "RowCount",
+            "fieldType": "NumberInput",
+            "label": { "zh-CN": "移动排数", "en-US": "Rows to Move" },
+            "defaultValue": 1,
+            "minValue": 1,
+            "maxValue": 100
+        },
+        {
+            "name": "DiagonalColumnCount",
+            "fieldType": "NumberInput",
+            "label": { "zh-CN": "斜移列数（仅斜移方向生效）", "en-US": "Diagonal Columns (diagonal directions only)" },
+            "defaultValue": 1,
+            "minValue": 1,
+            "maxValue": 100
+        }
+    ],
+    "codeBlocks": [],
+    "messages": {
+        "RowShift_Bootstrapped": {
+            "zh-CN": "未找到可用的上一份排座结果，已随机生成初始排座",
+            "en-US": "No usable previous seating result was found; a random initial seating has been generated"
+        },
+        "RowShift_Applied": {
+            "zh-CN": "整排移动完成：{0} 名学生完成移位",
+            "en-US": "Row shift completed: {0} students were moved"
+        },
+        "RowShift_NoMovableSeats": {
+            "zh-CN": "没有可移动的座位（可能被固定、禁用或缺少历史座位），整排移动未产生变化",
+            "en-US": "No movable seats were found (they may be fixed, disabled, or missing from history); the row shift made no changes"
+        },
+        "RowShift_NoMovement": {
+            "zh-CN": "本次整排移动未产生位移（移动排数/斜移列数可能恰好是会场行/列的倍数）",
+            "en-US": "This row shift produced no movement (the row/column step may be a multiple of the venue row/column count)"
+        },
+        "RowShift_UnseatedStudents": {
+            "zh-CN": "上一份结果中有 {0} 名学生当前未能安排座位（原座位缺失、禁用或已固定给他人），请检查未分配列表",
+            "en-US": "{0} students from the previous result are currently unseated (their seat is missing, disabled, or fixed to someone else); check the unassigned list"
+        },
+        "RowShift_NewSeats": {
+            "zh-CN": "有 {0} 个新增座位未参与本次整排移动，保持为空",
+            "en-US": "{0} newly added seats did not participate in this row shift and remain empty"
+        },
+        "RowShift_MissingSeats": {
+            "zh-CN": "上一份排座结果中有 {0} 个座位已不在当前会场，已忽略",
+            "en-US": "{0} seats from the previous seating result no longer exist in the current venue and were ignored"
+        },
+        "RowShift_RosterChanged": {
+            "zh-CN": "名单与上一份排座结果不一致：{0} 名当前学生不在上一份结果中，未参与本次移动；{1} 名上一份学生已不在当前名单，已忽略",
+            "en-US": "The roster differs from the previous seating result: {0} current students were not in the previous result and did not participate; {1} previous students are no longer in the roster and were ignored"
+        },
+        "RowShift_AssignmentFailed": {
+            "zh-CN": "将学生 {0} 移动到座位 {1} 失败：{2}",
+            "en-US": "Failed to move student {0} to seat {1}: {2}"
+        },
+        "RowShift_DuplicateSource": {
+            "zh-CN": "上一份结果中学生 {0} 出现在多个座位，只保留第一个",
+            "en-US": "Student {0} appeared in multiple seats in the previous result; only the first was kept"
+        },
+        "RowShift_ConflictAutoDisabled": {
+            "zh-CN": "整排移动与其它填座策略同时启用，本次已跳过整排移动（保留原有策略）",
+            "en-US": "Row shift was enabled together with other seat-filling strategies; it was skipped for this run and the existing strategies were kept"
+        }
+    }
+}

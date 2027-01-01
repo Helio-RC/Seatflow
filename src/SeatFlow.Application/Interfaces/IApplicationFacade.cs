@@ -127,6 +127,13 @@ namespace SeatFlow.Application.Interfaces
         /// <summary>获取所有策略（内置 + 插件）的完整展示信息，合并 Manifest 和运行时 Config。</summary>
         Task<List<StrategyDisplayInfo>> GetStrategiesAsync(CancellationToken ct = default);
 
+        /// <summary>
+        /// 统一解析当前可见策略的最终启用状态与因互斥被关闭的策略。
+        /// UI 生成前校验与 Application 生成前归一化共用同一规则。
+        /// </summary>
+        Task<SeatFlow.Core.Strategies.StrategyConflictRules.StrategyExecutionResolution> GetEffectiveStrategySelectionAsync(
+            CancellationToken ct = default);
+
         /// <summary>保存单个策略的运行时配置（优先级、启用状态、参数），并更新运行时策略实例。</summary>
         Task SaveStrategyConfigAsync(string strategyId, StrategyConfig config, CancellationToken ct = default);
 

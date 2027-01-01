@@ -49,6 +49,13 @@ public sealed class StrategyManifest
     public bool IsIndependent { get; init; } = true;
 
     /// <summary>
+    /// 与之互斥的策略 ID 列表（互斥关系双向生效）。
+    /// 目前用于「整排移动」与其它会填座的独立策略；策略页启用时自动关闭对方，
+    /// 载入外部配置时按“保留原有策略”的规则归一化。
+    /// </summary>
+    public List<string>? ExclusiveWith { get; init; }
+
+    /// <summary>
     /// Manifest 文件格式版本号。用于运行时版本兼容性校验。
     /// Manifest 是嵌入资源，不走 FileMigrationService，因此需要在加载时检查版本。
     /// </summary>

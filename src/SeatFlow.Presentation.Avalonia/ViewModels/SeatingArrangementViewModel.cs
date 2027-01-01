@@ -57,6 +57,8 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
     private readonly ObservableCollection<HistoryEntry> _historyEntries = [];
     private int _currentHistoryIndex = -1;
     private int _lastSavedIndex = -1;
+    /// <summary>当前结果由整排移动生成且尚未保存（手动微调不会改变该事实）。</summary>
+    private bool _rowShiftResultUncommitted;
     public IReadOnlyList<HistoryEntry> HistoryEntries => _historyEntries;
     public bool HasUnsavedChanges => _currentHistoryIndex >= 0 && _currentHistoryIndex != _lastSavedIndex;
     public bool HasHistory => _historyEntries.Count > 0;
@@ -901,12 +903,33 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
     {
         if (IsContinuousGenerating || !CanPressGenerate || _currentLayout == null) return;
 
+        // 先置会话状态再 await 策略查询：若松手发生在查询期间，StopContinuousGenerate
+        // 已置 false，后续不得再把会话拉起来。
+        IsContinuousGenerating = true;
+
+        var (rowShiftEnabled, strategyCheckError) = await GetRowShiftStateAsync();
+        if (strategyCheckError is not null)
+        {
+            IsContinuousGenerating = false;
+            StatusMessage = strategyCheckError;
+            return;
+        }
+
+        // 整排移动依赖“保存后再移动”的节奏，本模式不提供长按连续生成。
+        if (rowShiftEnabled)
+        {
+            IsContinuousGenerating = false;
+            StatusMessage = Resources.Seating_RowShiftContinuousDisabled;
+            return;
+        }
+
+        if (!IsContinuousGenerating) return;
+
         _continuousSessionCounted = false;
         _continuousGenerationCount = 0;
         _continuousCts?.Cancel();
         _continuousCts = new CancellationTokenSource();
         var sessionToken = _continuousCts.Token;
-        IsContinuousGenerating = true;
         StatusMessage = Resources.Seating_ContinuousHint;
 
         var applied = false;
@@ -978,6 +1001,49 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
             return false;
         }
 
+        // 整排移动是完整模式：不支持非 Grid 会场；上一轮移动结果未保存时也必须先保存，
+        // 否则会反复基于同一份旧快照得到相同结果。
+        var (rowShiftEnabled, strategyCheckError) = await GetRowShiftStateAsync();
+        string? blockMessage = strategyCheckError;
+        if (blockMessage is null && rowShiftEnabled)
+        {
+            // 会场可能在其他页面被编辑过；生成前按当前会场 ID 刷新布局，避免用旧布局误判支持性。
+            if (SelectedVenue is not null)
+            {
+                try
+                {
+                    var latestLayout = await _facade.LoadVenueAsync(SelectedVenue.Id);
+                    if (latestLayout is not null)
+                    {
+                        _currentLayout = latestLayout;
+                        ObstacleProcessor.ApplyObstacles(latestLayout);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "生成前刷新会场布局失败，使用当前布局继续校验");
+                }
+            }
+
+            if (!RowShiftSupport.IsSupportedLayout(_currentLayout.Metadata, _currentLayout.Seats))
+                blockMessage = Resources.Seating_RowShiftUnsupportedLayout;
+            else if (HasUnsavedRowShiftResult())
+                blockMessage = Resources.Seating_RowShiftUnsavedBlock;
+        }
+
+        if (blockMessage is not null)
+        {
+            LastGenerationError = blockMessage;
+            StatusMessage = blockMessage;
+            if (!SuppressGenerationErrorDialog)
+                await Dialog.ShowWarningAsync(Resources.Seating_RowShiftBlockedTitle, blockMessage);
+            RaiseGenerationCompleted(new SeatingGenerationResult(
+                SeatingGenerationStatus.Failed,
+                blockMessage,
+                SeatingMissingData.None));
+            return false;
+        }
+
         _generateCts?.Cancel();
         _generateCts = new CancellationTokenSource();
         var ct = _generateCts.Token;
@@ -1045,6 +1111,13 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
                     UpdateStats();
                     InitHistory(Resources.Seating_GenerateDesc);
 
+                    // 整排移动首次没有基准：随机初始化后仅这一次自动保存为后续轮换的基准。
+                    var rowShiftBootstrap = _workspace.WasStrategyBootstrapped(RowShiftStrategy.StrategyId);
+                    _rowShiftResultUncommitted = _workspace.WasStrategyExecuted(RowShiftStrategy.StrategyId);
+                    var initialSnapshotResult = InitialSnapshotAutoSaveResult.None;
+                    if (rowShiftBootstrap)
+                        initialSnapshotResult = await TryAutoSaveRowShiftInitialSnapshotAsync();
+
                     HasGenerated = true;
                     applied = true;
 
@@ -1064,6 +1137,16 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
                         _counterService.Increment();
                         StatusMessage = string.Format(Resources.Seating_GeneratedFmt, AssignedSeats, TotalSeats);
                     }
+
+                    if (initialSnapshotResult == InitialSnapshotAutoSaveResult.Saved)
+                        StatusMessage = string.Format(
+                            Resources.Seating_RowShiftInitialSavedFmt,
+                            AssignedSeats,
+                            TotalSeats);
+                    else if (initialSnapshotResult == InitialSnapshotAutoSaveResult.Failed)
+                        StatusMessage = Resources.Seating_RowShiftAutoSaveFailed;
+                    else if (initialSnapshotResult == InitialSnapshotAutoSaveResult.SkippedTemporary)
+                        StatusMessage = Resources.Seating_RowShiftInitialTempSkipped;
                 }
                 finally
                 {
@@ -1104,6 +1187,80 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         {
             _logger?.LogWarning(ex, "排座生成完成事件处理失败");
         }
+    }
+
+    /// <summary>
+    /// 从 Application 层统一查询整排移动是否生效；查询失败时 fail-closed，阻止生成。
+    /// </summary>
+    private async Task<(bool Enabled, string? Error)> GetRowShiftStateAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var selection = await _facade.GetEffectiveStrategySelectionAsync(ct);
+            if (selection is null)
+            {
+                _logger.LogWarning("读取策略配置返回空结果，阻止生成");
+                return (false, Resources.Seating_StrategyCheckFailed);
+            }
+            return (selection.EffectiveEnabledIds.Contains(RowShiftStrategy.StrategyId), null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "读取策略配置失败，阻止生成");
+            return (false, Resources.Seating_StrategyCheckFailed);
+        }
+    }
+
+    /// <summary>当前工作区是否有一份由整排移动生成、尚未保存的结果。</summary>
+    private bool HasUnsavedRowShiftResult()
+        => _rowShiftResultUncommitted && HasUnsavedChanges;
+
+    /// <summary>
+    /// 首次没有基准的随机初始化结果自动保存为初始快照。失败不使本次生成失败。
+    /// 临时修改态需走既有“先补写会场/名单再写快照”的提交链路，这里跳过自动保存并提示。
+    /// </summary>
+    private async Task<InitialSnapshotAutoSaveResult> TryAutoSaveRowShiftInitialSnapshotAsync()
+    {
+        if (IsTemporaryResult)
+        {
+            _logger.LogInformation("临时修改态下跳过整排移动初始快照自动保存");
+            return InitialSnapshotAutoSaveResult.SkippedTemporary;
+        }
+
+        try
+        {
+            var description = string.Format(
+                Resources.Seating_RowShiftInitialSnapshotFmt,
+                DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+            var snapshot = await _facade.CreateSnapshotAsync(description, CancellationToken.None);
+            if (snapshot is null)
+            {
+                _logger.LogWarning("整排移动首次自动保存快照失败：未返回快照");
+                return InitialSnapshotAutoSaveResult.Failed;
+            }
+
+            _lastSavedIndex = _currentHistoryIndex;
+            _rowShiftResultUncommitted = false;
+            UpdateHistoryState();
+            return InitialSnapshotAutoSaveResult.Saved;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "整排移动首次自动保存快照失败");
+            return InitialSnapshotAutoSaveResult.Failed;
+        }
+    }
+
+    private enum InitialSnapshotAutoSaveResult
+    {
+        /// <summary>未触发首次自动保存。</summary>
+        None,
+        /// <summary>快照保存成功。</summary>
+        Saved,
+        /// <summary>快照保存失败。</summary>
+        Failed,
+        /// <summary>临时修改态跳过自动保存。</summary>
+        SkippedTemporary
     }
 
     /// <summary>
@@ -1804,6 +1961,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         _historyEntries.Add(new HistoryEntry(description, snapshot));
         _currentHistoryIndex = 0;
         _lastSavedIndex = -1; // 快照需用户手动保存，初始状态标记为"未保存"
+        _rowShiftResultUncommitted = false;
         UpdateHistoryState();
     }
 
@@ -2143,6 +2301,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         _historyEntries.Clear();
         _currentHistoryIndex = -1;
         _lastSavedIndex = -1;
+        _rowShiftResultUncommitted = false;
 
         SeatItems = [];
         OverlayItems = [];
@@ -2202,6 +2361,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
             if (snapshot != null)
             {
                 _lastSavedIndex = _currentHistoryIndex;
+                _rowShiftResultUncommitted = false;
                 OnPropertyChanged(nameof(HasUnsavedChanges));
                 StatusMessage = Resources.Seating_SnapshotSaved;
             }
@@ -2234,6 +2394,7 @@ public partial class SeatingArrangementViewModel : ViewModelBase, IPageLifecycle
         }
 
         _lastSavedIndex = _currentHistoryIndex;
+        _rowShiftResultUncommitted = false;
         UpdateHistoryState();
     }
 
