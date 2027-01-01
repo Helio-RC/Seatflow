@@ -14,10 +14,15 @@ public class SeatingWorkspace
     private readonly List<Student> _students = [];
     private readonly List<Seat> _seats = [];
     private readonly List<StrategyMessage> _messages = [];
+    private readonly HashSet<string> _executedStrategyIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _bootstrappedStrategyIds = new(StringComparer.Ordinal);
     private readonly ILogger<SeatingWorkspace>? _logger;
 
     /// <summary>学生列表（只读）。</summary>
     public IReadOnlyList<Student> Students => _students;
+
+    /// <summary>本次生成的工作区上下文；生命周期与工作区一致，避免策略单例保存逐次生成状态。</summary>
+    public SeatingContext Context { get; } = new();
 
     /// <summary>
     /// 工作区上下文信息，包含布局定义、轮换周期等元数据。
@@ -32,6 +37,18 @@ public class SeatingWorkspace
 
         /// <summary>座位安排生效日期（本地时区）。</summary>
         public DateTime EffectiveDate { get; set; } = DateTime.Now;
+
+        /// <summary>上一份排座结果使用的座位 ID 集合（轮换类策略的基准）。</summary>
+        public IReadOnlyCollection<string>? PreviousSeatIds { get; set; }
+
+        /// <summary>上一份排座结果的座位→学生分配（轮换类策略的基准）。</summary>
+        public IReadOnlyDictionary<string, string>? PreviousAssignments { get; set; }
+
+        /// <summary>当前 Grid 逻辑行数（由 Application 在生成前同步；仅 Grid 布局有值）。</summary>
+        public int? GridRows { get; set; }
+
+        /// <summary>当前 Grid 逻辑列数（由 Application 在生成前同步；仅 Grid 布局有值）。</summary>
+        public int? GridColumns { get; set; }
 
         /// <summary>
         /// 策略间共享的后备元数据字典。常用键应提取为 <see cref="SeatingContext"/> 的强类型属性，
@@ -165,6 +182,28 @@ public class SeatingWorkspace
     /// <inheritdoc />
     /// <summary>策略执行期间收集的消息（警告/错误），供 UI 展示。</summary>
     public IReadOnlyList<StrategyMessage> Messages => _messages;
+
+    /// <summary>记录策略已成功执行，供 UI 判断当前结果的来源，不依赖展示消息键。</summary>
+    public void MarkStrategyExecuted(string strategyId)
+    {
+        if (!string.IsNullOrEmpty(strategyId))
+            _executedStrategyIds.Add(strategyId);
+    }
+
+    /// <summary>记录策略发生了首次随机初始化。</summary>
+    public void MarkStrategyBootstrapped(string strategyId)
+    {
+        if (!string.IsNullOrEmpty(strategyId))
+            _bootstrappedStrategyIds.Add(strategyId);
+    }
+
+    /// <summary>策略是否已成功参与本次生成。</summary>
+    public bool WasStrategyExecuted(string strategyId)
+        => !string.IsNullOrEmpty(strategyId) && _executedStrategyIds.Contains(strategyId);
+
+    /// <summary>策略是否发生过首次随机初始化。</summary>
+    public bool WasStrategyBootstrapped(string strategyId)
+        => !string.IsNullOrEmpty(strategyId) && _bootstrappedStrategyIds.Contains(strategyId);
 
     /// <inheritdoc />
     public void LogWarning(string strategyId, string displayName, string messageKey, params object?[] args)

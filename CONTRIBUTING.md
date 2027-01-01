@@ -121,6 +121,22 @@ manifest 顶层 `visible` 字段（可选，默认 `true`）控制策略在配�
 
 设为 `false` 时，该策略在配置页侧栏不显示，不可用。设为 `true` 或不填时正常显示。
 
+### 策略互斥（exclusiveWith）
+
+manifest 顶层 `exclusiveWith` 字段声明与其它策略 ID 的互斥关系（可选，对称生效）：
+
+```json
+{ "exclusiveWith": ["RandomFill", "FrontRowRotation"] }
+```
+
+策略页启用任一方时会自动关闭当前已启用的互斥策略并提示；载入手改/导入的配置若发现互斥策略同时启用，
+保留原有策略并关闭声明方；双方都声明互斥时保留优先级高者，同优先级则双方都关闭。依赖策略也参与解析。
+生成前 Application 层先于请求策略过滤做同一归一化，避免非法组合静默执行；工作台通过
+`IApplicationFacade.GetEffectiveStrategySelectionAsync` 复用统一结果，策略页则用同一 Core 规则
+维护本地冲突图并做载入归一化。
+整排移动（`RowShift`）目前以此声明与 `RandomFill`、`FrontRowRotation`、`HeightPriority`、`SnakeOrder`、`Defrag` 互斥，
+固定座位不互斥。完整策略表见 `AGENTS.md` 的“策略管道”，决策见 `docs/adr/ADR-017`。
+
 ### 声明配置块（codeBlocks）
 
 ```json

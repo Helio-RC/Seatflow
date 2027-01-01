@@ -40,7 +40,8 @@ README.md                     ← 项目入口，功能概览 + 开发状态
 │       ├── ADR-013-remove-plugin-system.md ← 移除插件系统（2026-09）
 │       ├── ADR-014-reactiveui-and-canvas-architecture.md ← UI 技术架构（ReactiveUI 共存 + 自绘 SeatingCanvas，部分取代 ADR-002）
 │       ├── ADR-015-responsive-layout-tiers.md ← 响应式三档布局与手机档导航（扩展 ADR-014 断点设计）
-│       └── ADR-016-oobe-replaces-codewf-guide.md ← OOBE 覆盖层取代 CodeWF Guide（取代 ADR-008）
+│       ├── ADR-016-oobe-replaces-codewf-guide.md ← OOBE 覆盖层取代 CodeWF Guide（取代 ADR-008）
+│       └── ADR-017-row-shift-and-strategy-exclusivity.md ← 整排移动的基准快照/位移规则与通用策略互斥声明
 └── docs/presentation/
     ├── Design_Spec.md        ← UI 设计规范（色板、字体、间距）
     ├── DragDrop.md           ← Avalonia 12 拖放实现模式与踩坑记录
@@ -57,7 +58,8 @@ README.md                     ← 项目入口，功能概览 + 开发状态
         ├── 2026-11-08-api-base-migration.md
         ├── 2026-11-28-xlsx-workspace-recovery.md
         ├── 2026-12-09-web-pwa.md
-        └── 2026-12-26-venue-door-pick-and-adaptive-preview.md ← 会场页门点击放置与自适应预览
+        ├── 2026-12-26-venue-door-pick-and-adaptive-preview.md ← 会场页门点击放置与自适应预览
+        └── 2027-01-01-row-shift-and-strategy-exclusivity.md ← 整排移动与策略互斥实施计划
 ```
 
 ## 文档职责与联动规则

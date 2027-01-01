@@ -5,6 +5,7 @@ using FluentAssertions;
 using NSubstitute;
 using SeatFlow.Application.Interfaces;
 using SeatFlow.Core.Models;
+using SeatFlow.Core.Strategies;
 using SeatFlow.Core.Workspace;
 using SeatFlow.Presentation.Avalonia.Controls;
 using SeatFlow.Presentation.Avalonia.Services;
@@ -44,6 +45,10 @@ public class SeatingContinuousGenerateTests
             .Returns(_ => Task.FromResult<List<Student>?>(new List<Student> { new() { Id = "s1", Name = "张三" } }));
         facade.GetStrategiesAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new List<StrategyDisplayInfo>()));
+        facade.GetEffectiveStrategySelectionAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new StrategyConflictRules.StrategyExecutionResolution(
+                new HashSet<string>(),
+                new HashSet<string>())));
 
         var vm = new SeatingArrangementViewModel(
             facade,
@@ -305,5 +310,30 @@ public class SeatingContinuousGenerateTests
         welcome.IsEnabled.Should().BeFalse("非会话的生成中保持禁用");
 
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task 松手发生在策略查询期间_不启动会话()
+    {
+        var (vm, facade, _) = CreateVm();
+        var gate = new TaskCompletionSource<StrategyConflictRules.StrategyExecutionResolution>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        facade.GetEffectiveStrategySelectionAsync(Arg.Any<CancellationToken>())
+            .Returns(gate.Task);
+        await PrepareSelectedAsync(vm);
+
+        var session = vm.StartContinuousGenerateAsync();
+        await WaitUntilAsync(() => vm.IsContinuousGenerating);
+        vm.StopContinuousGenerate();
+        gate.SetResult(new StrategyConflictRules.StrategyExecutionResolution(
+            new HashSet<string>(),
+            new HashSet<string>()));
+        await session;
+
+        vm.IsContinuousGenerating.Should().BeFalse();
+        await facade.DidNotReceive().GenerateSeatingAsync(
+            Arg.Any<SeatingRequest>(),
+            Arg.Any<IProgress<SeatingProgress>>(),
+            Arg.Any<CancellationToken>());
     }
 }

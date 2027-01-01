@@ -183,6 +183,7 @@ namespace SeatFlow.Application.Services
         {
             logger.LogInformation("开始生成座位：数据集={DataSource}，会场={VenueId}",
                 request.StudentDataSource ?? "当前", request.LayoutId ?? "当前");
+            using var stateGuard = new GenerationStateGuard(this);
 
             // 1. 加载学生数据
             var studentProvider = _serviceProvider.GetService<IStudentProvider>();
@@ -266,6 +267,40 @@ namespace SeatFlow.Application.Services
                 .ToHashSet();
             strategies = [.. strategies.Where(s => !invisibleIds.Contains(s.Id))];
 
+            // 6a. 互斥归一化：在按请求过滤策略之前先按完整可见配置解析，
+            // 使 UI 的有效策略判定与生成结果使用同一口径；同时纳入依赖策略。
+            var manifestMap = _manifestProvider.GetBuiltInManifests()
+                .GroupBy(m => m.Id, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            var visibleDependents = builtInDependents
+                .Where(d => !invisibleIds.Contains(d.Id))
+                .ToList();
+            var activationEntries = StrategyActivationEntryBuilder.Build(
+                strategies,
+                visibleDependents,
+                manifestMap);
+            var conflictResolution = StrategyConflictRules.Resolve(activationEntries);
+            var disabledByConflict = conflictResolution.DisabledByConflictIds;
+            if (disabledByConflict.Count > 0)
+            {
+                foreach (var disabledId in disabledByConflict)
+                {
+                    logger.LogWarning(
+                        "策略 {StrategyId} 与已启用的互斥策略冲突，本次生成跳过该策略并保留原有策略",
+                        disabledId);
+                    if (string.Equals(disabledId, RowShiftStrategy.StrategyId, StringComparison.Ordinal))
+                    {
+                        workspace.LogWarning(
+                            RowShiftStrategy.StrategyId,
+                            RowShiftStrategy.DisplayNameConst,
+                            RowShiftStrategy.ConflictAutoDisabledMessageKey);
+                    }
+                }
+
+                strategies = [.. strategies.Where(s => !disabledByConflict.Contains(s.Id))];
+                visibleDependents = [.. visibleDependents.Where(d => !disabledByConflict.Contains(d.Id))];
+            }
+
             // 6. 按请求过滤策略
             if (!request.UseDefaultStrategies && request.StrategyIds.Count != 0)
             {
@@ -328,11 +363,6 @@ namespace SeatFlow.Application.Services
 
             // 6d. 收集依赖策略并注入到 RandomFill
             var dependentStrategies = new List<IDependentSeatingStrategy>();
-
-            // 收集内置依赖策略（复用步骤 4b 中已解析的实例），排除标记为不可见的策略
-            var visibleDependents = builtInDependents
-                .Where(d => !invisibleIds.Contains(d.Id))
-                .ToList();
             dependentStrategies.AddRange(visibleDependents);
 
             // 注入依赖策略到 RandomFill
@@ -345,7 +375,46 @@ namespace SeatFlow.Application.Services
 
             // 7. 执行策略管道
             var pipeline = new StrategyExecutionPipeline(strategies);
-            var plan = await pipeline.ExecuteAsync(workspace, progress, cancellationToken);
+            var effectiveRowShift = strategies.OfType<RowShiftStrategy>().FirstOrDefault();
+            if (effectiveRowShift is not null && effectiveRowShift.IsEnabled)
+            {
+                bool layoutSupported = !string.IsNullOrEmpty(request.LayoutId)
+                    ? venueLayout is not null
+                        && RowShiftSupport.IsSupportedLayout(venueLayout.Metadata, venueLayout.Seats)
+                    : RowShiftSupport.IsSupportedRequest(request.LayoutType, seats);
+                if (!layoutSupported)
+                {
+                    throw new InvalidOperationException(RowShiftSupport.UnsupportedLayoutMessage);
+                }
+
+                var gridMetadata = venueLayout?.Metadata as GridLayoutMetadata;
+                int gridRows = gridMetadata?.ColumnRowCounts is { Count: > 0 }
+                    ? gridMetadata.ColumnRowCounts.Max()
+                    : gridMetadata?.Rows ?? 0;
+                int gridColumns = gridMetadata?.Columns ?? 0;
+                foreach (var gridSeat in workspace.FindSeats(_ => true).OfType<GridSeat>())
+                {
+                    gridRows = Math.Max(gridRows, gridSeat.Row);
+                    gridColumns = Math.Max(gridColumns, gridSeat.Column);
+                }
+                workspace.Context.GridRows = gridRows > 0 ? gridRows : null;
+                workspace.Context.GridColumns = gridColumns > 0 ? gridColumns : null;
+
+                var historyLoader = _serviceProvider.GetService<RowShiftHistoryLoader>();
+                RowShiftBaseSnapshot? baseSnapshot = null;
+                if (historyLoader is not null && !string.IsNullOrEmpty(request.LayoutId))
+                {
+                    baseSnapshot = await historyLoader.LoadLatestAsync(
+                        request.LayoutId,
+                        request.DatasetId ?? string.Empty,
+                        cancellationToken);
+                }
+
+                workspace.Context.PreviousSeatIds = baseSnapshot?.SeatIds;
+                workspace.Context.PreviousAssignments = baseSnapshot?.Assignments;
+            }
+
+            await pipeline.ExecuteAsync(workspace, progress, cancellationToken);
 
             // 8. 解决冲突
             var conflictResolver = _serviceProvider.GetService<IConflictResolver>();
@@ -385,6 +454,7 @@ namespace SeatFlow.Application.Services
             }
             catch { /* 遥测未注册时静默处理 */ }
 
+            stateGuard.Commit();
             return workspace;
         }
 
@@ -1187,15 +1257,25 @@ namespace SeatFlow.Application.Services
             // 回滚前自动保存当前状态为备份快照，确保可撤销
             if (_currentWorkspace != null)
             {
-                try { await CreateSnapshotAsync($"回滚前的自动备份 - {DateTime.Now:yyyy-MM-dd HH:mm}", cancellationToken); } catch { }
+                try
+                {
+                    await SaveSnapshotCoreAsync(
+                        $"回滚前的自动备份 - {DateTime.Now:yyyy-MM-dd HH:mm}",
+                        new Dictionary<string, object>
+                        {
+                        [SnapshotLayoutHelper.SnapshotKindMetadataKey] = SnapshotLayoutHelper.RollbackBackupSnapshotKind
+                        },
+                        cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "回滚前自动备份快照失败，继续回滚");
+                }
             }
 
             // 优先使用快照中嵌入的会场布局（自包含，不依赖外部会场文件）
             ClassroomLayoutDefinition? layout = null;
-            var venueFileJson = SnapshotLayoutHelper.GetMetaStringFromMetadata(snapshot.Metadata, "venueFile")
-                ?? SnapshotLayoutHelper.GetMetaStringFromMetadata(snapshot.Metadata, "venueLayout");
-            if (!string.IsNullOrEmpty(venueFileJson))
-                layout = SnapshotLayoutHelper.DeserializeVenueFromEmbeddedJson(venueFileJson);
+            layout = SnapshotLayoutHelper.ReadEmbeddedLayout(snapshot).Layout;
 
             // 无嵌入时回退到加载会场文件
             if (layout == null
@@ -1222,6 +1302,23 @@ namespace SeatFlow.Application.Services
             _currentWorkspace = new SeatingWorkspace(students, CloneSeatsForWorkspace(seats));
             _currentWorkspace.ApplySnapshotAssignments(snapshot.SeatAssignments);
             _currentDatasetId = string.IsNullOrEmpty(snapshot.DatasetId) ? null : snapshot.DatasetId;
+
+            // 把回滚后的可见状态记为最新普通快照，避免下一次整排移动误用回滚前备份。
+            try
+            {
+                await SaveSnapshotCoreAsync(
+                    $"回滚后状态 - {DateTime.Now:yyyy-MM-dd HH:mm}",
+                    new Dictionary<string, object>
+                    {
+                        [SnapshotLayoutHelper.SnapshotKindMetadataKey] = SnapshotLayoutHelper.RollbackResultSnapshotKind
+                    },
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "回滚后状态快照保存失败");
+            }
+
             logger.LogInformation("快照回滚完成：{SnapshotId}，{StudentCount} 学生，{SeatCount} 座位",
                 snapshotId, students.Count, seats.Count);
         }
@@ -1352,6 +1449,15 @@ namespace SeatFlow.Application.Services
             _cachedStrategyDisplayInfos = independents;
             _cachedStrategyDisplayInfosAt = DateTime.Now;
             return independents;
+        }
+
+        /// <inheritdoc />
+        public async Task<StrategyConflictRules.StrategyExecutionResolution> GetEffectiveStrategySelectionAsync(
+            CancellationToken ct = default)
+        {
+            var infos = await GetStrategiesAsync(ct);
+            var entries = StrategyConflictRules.CreateActivationEntries(infos);
+            return StrategyConflictRules.Resolve(entries);
         }
 
         /// <inheritdoc />
@@ -1854,7 +1960,8 @@ namespace SeatFlow.Application.Services
                 CodeBlocks = manifest.CodeBlocks,
                 Messages = manifest.Messages,
                 Visible = manifest.Visible,
-                IsIndependent = manifest.IsIndependent
+                IsIndependent = manifest.IsIndependent,
+                ExclusiveWith = manifest.ExclusiveWith ?? []
             };
 
             // 用持久化的配置覆盖默认值
@@ -1885,7 +1992,8 @@ namespace SeatFlow.Application.Services
                 {
                     ["HistoryWeight"] = fr.Config.HistoryWeight,
                     ["NeedsFrontRowBonus"] = fr.Config.NeedsFrontRowBonus,
-                    ["FrontRowCount"] = fr.Config.FrontRowCount
+                    ["FrontRowCount"] = fr.Config.FrontRowCount,
+                    ["HistoryWindowSize"] = fr.Config.HistoryWindowSize
                 },
                 HeightPriorityStrategy hp => new Dictionary<string, object?>
                 {
@@ -1897,6 +2005,12 @@ namespace SeatFlow.Application.Services
                     ["SortDescending"] = so.Config.SortDescending,
                     ["Serpentine"] = so.Config.Serpentine,
                     ["Direction"] = so.Config.StartDirection.ToString()
+                },
+                RowShiftStrategy rs => new Dictionary<string, object?>
+                {
+                    ["Direction"] = rs.Config.Direction.ToString(),
+                    ["RowCount"] = rs.Config.RowCount,
+                    ["DiagonalColumnCount"] = rs.Config.DiagonalColumnCount
                 },
                 DefragStrategy => [],
                 _ => []
@@ -1931,6 +2045,9 @@ namespace SeatFlow.Application.Services
                     fr.Config.HistoryWeight = GetParamInt(parameters, "HistoryWeight");
                     fr.Config.NeedsFrontRowBonus = GetParamInt(parameters, "NeedsFrontRowBonus");
                     fr.Config.FrontRowCount = GetParamInt(parameters, "FrontRowCount");
+                    if (parameters.ContainsKey("HistoryWindowSize"))
+                        fr.Config.HistoryWindowSize = Math.Clamp(
+                            GetParamInt(parameters, "HistoryWindowSize"), 1, 30);
                     break;
                 case HeightPriorityStrategy hp:
                     hp.Config.FrontRowCount = Math.Max(1, GetParamInt(parameters, "FrontRowCount"));
@@ -1944,6 +2061,14 @@ namespace SeatFlow.Application.Services
                         so.Config.Serpentine = GetParamBool(parameters, "Serpentine");
                     if (parameters.ContainsKey("Direction"))
                         so.Config.StartDirection = ParseEnum(GetParamString(parameters, "Direction"), SnakeDirection.Forward);
+                    break;
+                case RowShiftStrategy rs:
+                    if (parameters.ContainsKey("Direction"))
+                        rs.Config.Direction = ParseEnum(GetParamString(parameters, "Direction"), RowShiftDirection.Forward);
+                    if (parameters.ContainsKey("RowCount"))
+                        rs.Config.RowCount = Math.Max(1, GetParamInt(parameters, "RowCount"));
+                    if (parameters.ContainsKey("DiagonalColumnCount"))
+                        rs.Config.DiagonalColumnCount = Math.Max(1, GetParamInt(parameters, "DiagonalColumnCount"));
                     break;
                 case DefragStrategy:
                     break; // 零参数策略
@@ -1976,7 +2101,12 @@ namespace SeatFlow.Application.Services
         {
             if (!p.TryGetValue(key, out var v) || v is null) return 0;
             if (v is int i) return i;
-            if (v is JsonElement je && je.ValueKind == JsonValueKind.Number) return je.GetInt32();
+            // 参数编辑器把 NumberInput 存成 double；保存后立即应用配置时也要能读回正确值。
+            if (v is double d) return (int)Math.Round(d);
+            if (v is float f) return (int)Math.Round(f);
+            if (v is decimal m) return (int)Math.Round(m);
+            if (v is JsonElement je && je.ValueKind == JsonValueKind.Number)
+                return je.TryGetInt32(out var jsonInt) ? jsonInt : (int)Math.Round(je.GetDouble());
             return 0;
         }
 
@@ -2318,5 +2448,27 @@ namespace SeatFlow.Application.Services
             => _seatSetsService.ProbeCategoriesAsync(filePath, ct);
 
         #endregion
+
+        /// <summary>
+        /// 生成失败时恢复当前工作区/会场/名单指针，避免异常路径留下与 UI 画布不一致的半成品状态。
+        /// 生成成功时调用 <see cref="Commit"/> 后不再回滚。
+        /// </summary>
+        private sealed class GenerationStateGuard(ApplicationFacade owner) : IDisposable
+        {
+            private readonly SeatingWorkspace? _workspace = owner._currentWorkspace;
+            private readonly ClassroomLayoutDefinition? _layout = owner._currentLayout;
+            private readonly string? _datasetId = owner._currentDatasetId;
+            private bool _committed;
+
+            public void Commit() => _committed = true;
+
+            public void Dispose()
+            {
+                if (_committed) return;
+                owner._currentWorkspace = _workspace;
+                owner._currentLayout = _layout;
+                owner._currentDatasetId = _datasetId;
+            }
+        }
     }
 }

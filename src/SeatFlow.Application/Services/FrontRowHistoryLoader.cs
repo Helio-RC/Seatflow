@@ -57,31 +57,24 @@ internal class FrontRowHistoryLoader(
         int restoredCount = 0;
         foreach (var snapshot in Enumerable.Reverse(recentSnapshots))
         {
-            var layoutJson = SnapshotLayoutHelper.GetMetaStringFromMetadata(snapshot.Metadata, "venueFile")
-                ?? SnapshotLayoutHelper.GetMetaStringFromMetadata(snapshot.Metadata, "venueLayout");
-            if (string.IsNullOrEmpty(layoutJson))
+            var readResult = SnapshotLayoutHelper.ReadEmbeddedLayout(snapshot);
+            if (readResult.Status == EmbeddedLayoutReadStatus.Missing)
             {
                 _logger.LogDebug("快照 {SnapshotId} 无嵌入会场布局，跳过", snapshot.Id);
                 continue;
             }
-
-            ClassroomLayoutDefinition? layout;
-            try
+            if (readResult.Status == EmbeddedLayoutReadStatus.Invalid)
             {
-                layout = SnapshotLayoutHelper.DeserializeVenueFromEmbeddedJson(layoutJson);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "快照 {SnapshotId} 的嵌入布局反序列化失败，跳过", snapshot.Id);
+                _logger.LogWarning(readResult.Exception, "快照 {SnapshotId} 的嵌入布局反序列化失败，跳过", snapshot.Id);
                 continue;
             }
-
-            if (layout == null)
+            if (readResult.Status == EmbeddedLayoutReadStatus.Empty || readResult.Layout is null)
             {
                 _logger.LogDebug("快照 {SnapshotId} 反序列化布局为 null，跳过", snapshot.Id);
                 continue;
             }
 
+            var layout = readResult.Layout;
             var frontSeatIds = IdentifyFrontRowSeats(layout);
             foreach (var (seatId, studentId) in snapshot.SeatAssignments)
             {

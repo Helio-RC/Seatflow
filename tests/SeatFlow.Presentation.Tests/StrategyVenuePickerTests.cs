@@ -48,7 +48,7 @@ public class StrategyVenuePickerTests
     }
 
     private static StrategyConfigurationViewModel CreateVm(IApplicationFacade facade)
-        => new(facade, new ShellLayoutService(), NullDialogService.Instance);
+        => new(facade, new ShellLayoutService(), NullDialogService.Instance, new DialogGate());
 
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 3000)
     {

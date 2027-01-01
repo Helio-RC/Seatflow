@@ -1212,11 +1212,38 @@ This cannot be undone.</value>
   <data name="Seating_ResetZoom" xml:space="preserve">
     <value>Reset to default zoom</value>
   </data>
+  <data name="Seating_RowShiftAutoSaveFailed" xml:space="preserve">
+    <value>Automatic saving of the initial seating failed. Save manually before continuing row shift.</value>
+  </data>
+  <data name="Seating_RowShiftBlockedTitle" xml:space="preserve">
+    <value>Cannot generate</value>
+  </data>
+  <data name="Seating_RowShiftContinuousDisabled" xml:space="preserve">
+    <value>Row shift requires saving before each new generation, so continuous generation is disabled.</value>
+  </data>
+  <data name="Seating_RowShiftInitialSavedFmt" xml:space="preserve">
+    <value>Initial seating generated and saved automatically ({0}/{1} assigned)</value>
+  </data>
+  <data name="Seating_RowShiftInitialSnapshotFmt" xml:space="preserve">
+    <value>Row shift initial seating ({0})</value>
+  </data>
+  <data name="Seating_RowShiftInitialTempSkipped" xml:space="preserve">
+    <value>In temporary-edit mode the initial snapshot is not saved automatically. Save manually before continuing row shift.</value>
+  </data>
+  <data name="Seating_RowShiftUnsavedBlock" xml:space="preserve">
+    <value>The previous row shift result has not been saved. Save it before generating again.</value>
+  </data>
+  <data name="Seating_RowShiftUnsupportedLayout" xml:space="preserve">
+    <value>Row shift supports Grid venues only. Switch venues or disable the row shift strategy.</value>
+  </data>
   <data name="Seating_SelectDatasetPH" xml:space="preserve">
     <value>Select roster</value>
   </data>
   <data name="Seating_SelectVenuePH" xml:space="preserve">
     <value>Select venue</value>
+  </data>
+  <data name="Seating_StrategyCheckFailed" xml:space="preserve">
+    <value>Failed to read strategy configuration; seating cannot be generated. Please try again later.</value>
   </data>
   <data name="Seating_StudentView" xml:space="preserve">
     <value>Student View</value>
@@ -1884,6 +1911,15 @@ Current seating will be overwritten.</value>
   <data name="Strategy_EnableLabel" xml:space="preserve">
     <value>Enabled</value>
   </data>
+  <data name="Strategy_ExclusiveAutoDisabledFmt" xml:space="preserve">
+    <value>Automatically disabled strategies that conflict with &quot;{0}&quot;: {1}</value>
+  </data>
+  <data name="Strategy_ExclusiveConflict" xml:space="preserve">
+    <value>Strategy exclusivity</value>
+  </data>
+  <data name="Strategy_ExclusiveLoadNormalizedFmt" xml:space="preserve">
+    <value>Conflicting strategies were enabled together; existing strategies were kept and the following were disabled: {0}</value>
+  </data>
   <data name="Strategy_List" xml:space="preserve">
     <value>Strategy list</value>
   </data>
@@ -1954,9 +1990,6 @@ Current seating will be overwritten.</value>
   </data>
   <data name="Strategy_PriorityLabel" xml:space="preserve">
     <value>Priority</value>
-  </data>
-  <data name="Strategy_PriorityTakenFmt" xml:space="preserve">
-    <value>Priority {0} is already used by &quot;{1}&quot;.</value>
   </data>
   <data name="Strategy_RestoreDefaultConfirm" xml:space="preserve">
     <value>Restore &quot;{0}&quot; to default configuration?</value>

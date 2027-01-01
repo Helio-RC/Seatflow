@@ -1212,11 +1212,38 @@
   <data name="Seating_ResetZoom" xml:space="preserve">
     <value>重置为默认缩放</value>
   </data>
+  <data name="Seating_RowShiftAutoSaveFailed" xml:space="preserve">
+    <value>初始排座自动保存失败，请手动保存后再继续整排移动。</value>
+  </data>
+  <data name="Seating_RowShiftBlockedTitle" xml:space="preserve">
+    <value>无法生成</value>
+  </data>
+  <data name="Seating_RowShiftContinuousDisabled" xml:space="preserve">
+    <value>整排移动每次需保存后再生成，已禁用连续生成。</value>
+  </data>
+  <data name="Seating_RowShiftInitialSavedFmt" xml:space="preserve">
+    <value>初始排座已生成并自动保存（{0}/{1} 已分配）</value>
+  </data>
+  <data name="Seating_RowShiftInitialSnapshotFmt" xml:space="preserve">
+    <value>整排移动初始排座（{0}）</value>
+  </data>
+  <data name="Seating_RowShiftInitialTempSkipped" xml:space="preserve">
+    <value>临时修改态下不自动保存初始快照，请手动保存后再继续整排移动。</value>
+  </data>
+  <data name="Seating_RowShiftUnsavedBlock" xml:space="preserve">
+    <value>上一轮整排移动结果尚未保存，请先保存后再生成。</value>
+  </data>
+  <data name="Seating_RowShiftUnsupportedLayout" xml:space="preserve">
+    <value>整排移动仅支持 Grid 会场，请切换会场或关闭整排移动策略。</value>
+  </data>
   <data name="Seating_SelectDatasetPH" xml:space="preserve">
     <value>选择名单</value>
   </data>
   <data name="Seating_SelectVenuePH" xml:space="preserve">
     <value>选择会场</value>
+  </data>
+  <data name="Seating_StrategyCheckFailed" xml:space="preserve">
+    <value>读取策略配置失败，无法生成座位，请稍后重试。</value>
   </data>
   <data name="Seating_StudentView" xml:space="preserve">
     <value>学生视角</value>
@@ -1888,6 +1915,15 @@
   <data name="Strategy_EnableLabel" xml:space="preserve">
     <value>启用</value>
   </data>
+  <data name="Strategy_ExclusiveAutoDisabledFmt" xml:space="preserve">
+    <value>已自动关闭与「{0}」互斥的策略：{1}</value>
+  </data>
+  <data name="Strategy_ExclusiveConflict" xml:space="preserve">
+    <value>策略互斥</value>
+  </data>
+  <data name="Strategy_ExclusiveLoadNormalizedFmt" xml:space="preserve">
+    <value>检测到互斥策略同时启用，已保留原有策略并关闭：{0}</value>
+  </data>
   <data name="Strategy_List" xml:space="preserve">
     <value>策略列表</value>
   </data>
@@ -1958,11 +1994,6 @@
   </data>
   <data name="Strategy_PriorityLabel" xml:space="preserve">
     <value>优先级</value>
-  </data>
-  <data name="Strategy_PriorityTakenFmt" xml:space="preserve">
-    <value>优先级 {0} 已被「{1}」使用。
-
-请修改为不同的优先级值后再保存。</value>
   </data>
   <data name="Strategy_RestoreDefaultConfirm" xml:space="preserve">
     <value>确定要将「{0}」恢复到默认配置吗？</value>

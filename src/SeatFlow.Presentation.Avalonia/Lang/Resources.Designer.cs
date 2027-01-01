@@ -409,8 +409,17 @@ public class Resources
     public static string Seating_InspectorShort => ResourceManager.GetString("Seating_InspectorShort", Culture)!;
     public static string Seating_ReleaseNotes => ResourceManager.GetString("Seating_ReleaseNotes", Culture)!;
     public static string Seating_ResetZoom => ResourceManager.GetString("Seating_ResetZoom", Culture)!;
+    public static string Seating_RowShiftAutoSaveFailed => ResourceManager.GetString("Seating_RowShiftAutoSaveFailed", Culture)!;
+    public static string Seating_RowShiftBlockedTitle => ResourceManager.GetString("Seating_RowShiftBlockedTitle", Culture)!;
+    public static string Seating_RowShiftContinuousDisabled => ResourceManager.GetString("Seating_RowShiftContinuousDisabled", Culture)!;
+    public static string Seating_RowShiftInitialSavedFmt => ResourceManager.GetString("Seating_RowShiftInitialSavedFmt", Culture)!;
+    public static string Seating_RowShiftInitialSnapshotFmt => ResourceManager.GetString("Seating_RowShiftInitialSnapshotFmt", Culture)!;
+    public static string Seating_RowShiftInitialTempSkipped => ResourceManager.GetString("Seating_RowShiftInitialTempSkipped", Culture)!;
+    public static string Seating_RowShiftUnsavedBlock => ResourceManager.GetString("Seating_RowShiftUnsavedBlock", Culture)!;
+    public static string Seating_RowShiftUnsupportedLayout => ResourceManager.GetString("Seating_RowShiftUnsupportedLayout", Culture)!;
     public static string Seating_SelectDatasetPH => ResourceManager.GetString("Seating_SelectDatasetPH", Culture)!;
     public static string Seating_SelectVenuePH => ResourceManager.GetString("Seating_SelectVenuePH", Culture)!;
+    public static string Seating_StrategyCheckFailed => ResourceManager.GetString("Seating_StrategyCheckFailed", Culture)!;
     public static string Seating_StudentView => ResourceManager.GetString("Seating_StudentView", Culture)!;
     public static string Seating_TabHistory => ResourceManager.GetString("Seating_TabHistory", Culture)!;
     public static string Seating_TabMessages => ResourceManager.GetString("Seating_TabMessages", Culture)!;
@@ -631,6 +640,9 @@ public class Resources
     public static string Strategy_DuplicateWarningFmt => ResourceManager.GetString("Strategy_DuplicateWarningFmt", Culture)!;
     public static string Strategy_EnableFmt => ResourceManager.GetString("Strategy_EnableFmt", Culture)!;
     public static string Strategy_EnableLabel => ResourceManager.GetString("Strategy_EnableLabel", Culture)!;
+    public static string Strategy_ExclusiveAutoDisabledFmt => ResourceManager.GetString("Strategy_ExclusiveAutoDisabledFmt", Culture)!;
+    public static string Strategy_ExclusiveConflict => ResourceManager.GetString("Strategy_ExclusiveConflict", Culture)!;
+    public static string Strategy_ExclusiveLoadNormalizedFmt => ResourceManager.GetString("Strategy_ExclusiveLoadNormalizedFmt", Culture)!;
     public static string Strategy_List => ResourceManager.GetString("Strategy_List", Culture)!;
     public static string Strategy_LegendPriority => ResourceManager.GetString("Strategy_LegendPriority", Culture)!;
     public static string Strategy_ConfigInvalidHint => ResourceManager.GetString("Strategy_ConfigInvalidHint", Culture)!;
@@ -654,7 +666,6 @@ public class Resources
     public static string Strategy_ContextPriorityFmt => ResourceManager.GetString("Strategy_ContextPriorityFmt", Culture)!;
     public static string Strategy_PriorityFmt => ResourceManager.GetString("Strategy_PriorityFmt", Culture)!;
     public static string Strategy_PriorityLabel => ResourceManager.GetString("Strategy_PriorityLabel", Culture)!;
-    public static string Strategy_PriorityTakenFmt => ResourceManager.GetString("Strategy_PriorityTakenFmt", Culture)!;
     public static string Strategy_RestoreDefaultConfirm => ResourceManager.GetString("Strategy_RestoreDefaultConfirm", Culture)!;
     public static string Strategy_RestoreDefaultConfirmFmt => ResourceManager.GetString("Strategy_RestoreDefaultConfirmFmt", Culture)!;
     public static string Strategy_RestoreDefaults => ResourceManager.GetString("Strategy_RestoreDefaults", Culture)!;

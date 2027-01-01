@@ -236,6 +236,46 @@ StrategyConfig.Parameters["HistoryWindowSize"] ──→ Config.HistoryWindowSiz
 
 ---
 
+### 2.8 RowShiftStrategy（整排移动）
+
+**类型**：独立策略 | **优先级**：90 | **默认启用**：否
+
+**层 A — StrategyConfig（全局参数）**：
+```
+StrategyConfig.Parameters["Direction"]            ──→  Config.Direction（六向枚举）
+StrategyConfig.Parameters["RowCount"]             ──→  Config.RowCount（默认 1）
+StrategyConfig.Parameters["DiagonalColumnCount"]  ──→  Config.DiagonalColumnCount（默认 1，仅斜移生效）
+```
+与其它策略相同，参数由 `RestorePersistedStrategyConfigsAsync` 在每次 `GenerateSeatingAsync` 前恢复。
+
+**层 B — 最近快照（基准）**：
+```
+同 LayoutId + 同 DatasetId 最近已保存普通快照（必须内嵌至少一个座位的 Grid 会场布局；排除 rollbackBackup）
+  → RowShiftHistoryLoader.LoadLatestAsync()
+  → 嵌入布局的座位集合（识别新增座位）+ SeatAssignments（按学生 ID 匹配）
+  → RowShiftStrategy.ExecuteAsync()
+  → 当前与基准都存在的未固定座位按位移轨道循环移动
+```
+
+| 变更场景 | 容错结果 | 严重度 | 说明 |
+|----------|:--------:|:------:|------|
+| 会场座位增删 | ✅ | — | 以当前座位与基准嵌入布局的交集为准；新增座位保持为空并警告 |
+| 会场禁用座位 | ✅ | — | 禁用座位被 `IsAvailable` 过滤，不在当前可移动座位集合中 |
+| 会场文件删除 | ✅ | — | 基准嵌入布局自包含；当前会场按请求 ID 加载 |
+| 学生被移除（编辑名单） | ⚠️ | 低 | 按 ID 忽略并告警；其余学生继续轮换 |
+| 新增学生 | ⚠️ | 低 | 不在基准中，不参与本次移动，保持未分配 |
+| 重新导入数据集（新 ID） | ⚠️ | 中 | DatasetId 失配 → 找不到基准，走首次随机初始化 |
+| 最新匹配快照缺少嵌入布局，或嵌入布局为 0 座位 / 非 Grid | ❌ | 中 | 视为无可用基准，不回溯旧快照；随机初始化并仅这一次自动保存 |
+| 回滚前自动备份快照 | ✅ | — | `snapshotKind=rollbackBackup` 被排除；回滚完成会写入 `snapshotKind=rollbackResult` 的恢复态普通快照作为下次基准 |
+| 参数未持久化（重启） | ✅ 已修复 | — | 同上，`RestorePersistedStrategyConfigsAsync` 恢复 |
+
+**首次与后续**：无可用基准时纯随机初始化（不运行依赖策略），由 UI 仅对首次初始化自动保存快照；
+临时修改态跳过自动保存并提示手动保存；之后每轮移动不自动保存，上一轮整排移动结果未保存时再次生成会被阻止。
+基准学生因原座位缺座、禁用或已固定给他人而无法安排时，保留未分配并显式告警。
+非 Grid 会场会直接阻止生成。
+
+---
+
 ## 3. 交叉问题
 
 ### 3.1 ✅ 已修复：StrategyConfig 重启后丢失
@@ -273,6 +313,7 @@ FixedSeat、DeskMate、GenderRestrictedSeat 的配置文件按 `{datasetId前半
 | **NoRepeatDeskMate** | ✅ | ✅ | ✅ | ✅ 已修复 | ❌ | ✅ 已修复 |
 | **Defrag** | — | — | — | — | — | ✅ |
 | **RandomFill** | — | — | — | — | — | ✅ |
+| **RowShift** | ✅（基准用嵌入布局，当前以加载到的会场为准） | ⚠️ 当前会场加载失败时阻止 | — | ⚠️ 删除忽略并告警；新增不参与 | ⚠️ 无基准走初始化 | ✅ 已修复 |
 
 图例：✅ 无影响　⚠️ 部分失效　❌ 完全失效　— 不适用
 
@@ -289,6 +330,7 @@ FixedSeat、DeskMate、GenderRestrictedSeat 的配置文件按 `{datasetId前半
 | NoRepeatDeskMate | — | ✅ | ✅ (快照查询) | — | ✅ |
 | Defrag | — | — | — | — | — |
 | RandomFill | — | — | — | — | — |
+| RowShift | ✅ Row+Col | ✅ | ✅ | ✅ | ✅ |
 
 > **关于 ID 依赖**：会场和数据集 ID 在编辑/重命名时保持不变，不会丢失。风险在于**重新导入数据集**（产生新 ID）或**新建会场替代旧会场**（刻意替换）。快照按 venueId 查询是正确行为——不同教室的历史不应混淆。
 

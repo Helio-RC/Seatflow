@@ -12,7 +12,7 @@
 <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/.NET-10-512bd4.svg?logo=dotnet&variant=secondary&theme=zinc&mode=dark" /><img alt=".NET 10" src="https://shieldcn.dev/badge/.NET-10-512bd4.svg?logo=dotnet&variant=secondary&theme=zinc&mode=light" /></picture></a>
 <a href="https://qm.qq.com/q/y9D63B0dYk"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/QQ-761175549.svg?logo=qq&variant=secondary&theme=zinc&mode=dark" /><img alt="QQ 群" src="https://shieldcn.dev/badge/QQ-761175549.svg?logo=qq&variant=secondary&theme=zinc&mode=light" /></picture></a>
 
-导入名单，选好布局，一键生成座位表 —— 11 条排座策略、拖拽微调、历史快照回滚与多格式导出。
+导入名单，选好布局，一键生成座位表 —— 12 条排座策略、拖拽微调、历史快照回滚与多格式导出。
 
 🌐 在线体验 —— [https://online.seatflow.work](https://online.seatflow.work)
 
@@ -21,7 +21,7 @@
 ## ✨ 核心功能
 
 - [x] **多格式数据导入** — CSV、Excel（XLSX）、JSON 学生名单导入
-- [x] **智能排座引擎** — 11 条内置策略管道执行（6 独立 + 5 依赖）：固定座位、身高优先、前排轮换、蛇形顺序、性别限制、同桌分组、同桌性别搭配、不为同桌、同桌上一次、随机填充、碎片整理；策略按优先级 Fill-in-Order 模型执行
+- [x] **智能排座引擎** — 12 条内置策略管道执行（7 独立 + 5 依赖）：固定座位、整排移动、身高优先、前排轮换、蛇形顺序、性别限制、同桌分组、同桌性别搭配、不为同桌、同桌上一次、随机填充、碎片整理；策略按优先级 Fill-in-Order 模型执行
 - [x] **手动微调** — 拖拽交换座位，全功能撤销/重做
 - [x] **多种布局** — 网格、环形/扇形、自由点教室布局；支持障碍物（柱子、讲台）
 - [x] **多格式导出** — Excel、CSV、PDF、图片导出座位表（PDF/图片仅桌面版）

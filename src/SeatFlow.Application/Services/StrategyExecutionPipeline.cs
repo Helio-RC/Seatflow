@@ -14,9 +14,11 @@ namespace SeatFlow.Application.Services
     /// 所有策略操作同一个 <see cref="SeatingWorkspace"/> 实例。
     /// 按 <see cref="ISeatingStrategy.Priority"/> 降序执行：数值越大的策略越先执行，
     /// 从空座中优先挑选。后执行的策略在剩余空座中择优。不存在"覆盖"——先占的座不会被推翻。
+    /// 固定座位策略恒先执行（即使其显示优先级被调低），确保 IsFixed 先锁定。
     /// </para>
     /// <list type="number">
     /// <item><b>FixedSeat(100)</b>：锁定固定座位，标记 IsFixed=true。后续策略的 GetEmptySeats() 自动排除</item>
+    /// <item><b>RowShift(90)</b>：基于最近已保存快照整排移动（仅 Grid；与填座策略互斥）</item>
     /// <item><b>FrontRowRotation(50)</b>：在非固定空座中填前排</item>
     /// <item><b>DeskMate(50)</b>：在剩余空座中拼连续块</item>
     /// <item><b>RandomFill(1)</b>：最终兜底，填满所有剩余空座</item>
@@ -78,7 +80,13 @@ namespace SeatFlow.Application.Services
             IProgress<SeatingProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            var enabledStrategies = _strategies.Where(s => s.IsEnabled).OrderByDescending(s => s.Priority).ToList();
+            // 固定座位必须先于所有其它策略执行：即使用户把它的优先级调低，
+            // 也必须先锁定 IsFixed，否则后续策略可能把固定座位上的学生移走/覆盖。
+            var enabledStrategies = _strategies
+                .Where(s => s.IsEnabled)
+                .OrderByDescending(s => string.Equals(s.Id, FixedSeatStrategy.StrategyId, StringComparison.Ordinal))
+                .ThenByDescending(s => s.Priority)
+                .ToList();
             int total = enabledStrategies.Count;
             int current = 0;
             var failedStrategies = new List<string>();
@@ -95,7 +103,12 @@ namespace SeatFlow.Application.Services
                 });
 
                 var result = await strategy.Execute(workspace, cancellationToken);
-                if (!result.Success)
+                if (result.Success)
+                {
+                    // 结构化执行状态：UI 等消费者不依赖展示消息键判断策略是否生效。
+                    workspace.MarkStrategyExecuted(strategy.Id);
+                }
+                else
                 {
                     failedStrategies.Add($"{strategy.Name}({strategy.Id}): {result.Message}");
                     workspace.LogError(strategy.Id, strategy.Name, "Pipeline_ExecFailed", result.Message);

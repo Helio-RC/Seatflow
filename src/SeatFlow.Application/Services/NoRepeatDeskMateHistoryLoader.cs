@@ -84,27 +84,24 @@ namespace SeatFlow.Application.Services
         private HashSet<(string, string)> ExtractDeskMatePairsFromSnapshot(
             SeatingSnapshot snapshot)
         {
-            // 提取嵌入的会场布局（兼容新旧两种元数据键）
-            var layoutJson = SnapshotLayoutHelper.GetMetaStringFromMetadata(snapshot.Metadata, "venueFile")
-                ?? SnapshotLayoutHelper.GetMetaStringFromMetadata(snapshot.Metadata, "venueLayout");
-            if (string.IsNullOrEmpty(layoutJson))
+            var readResult = SnapshotLayoutHelper.ReadEmbeddedLayout(snapshot);
+            if (readResult.Status == EmbeddedLayoutReadStatus.Missing)
             {
                 _logger.LogDebug("快照 {SnapshotId} 无嵌入会场布局，跳过", snapshot.Id);
                 return [];
             }
-
-            ClassroomLayoutDefinition? layout;
-            try
+            if (readResult.Status == EmbeddedLayoutReadStatus.Invalid)
             {
-                layout = SnapshotLayoutHelper.DeserializeVenueFromEmbeddedJson(layoutJson);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "快照 {SnapshotId} 的嵌入布局反序列化失败，跳过", snapshot.Id);
+                _logger.LogWarning(readResult.Exception, "快照 {SnapshotId} 的嵌入布局反序列化失败，跳过", snapshot.Id);
                 return [];
             }
-
-            if (layout?.Seats == null || layout.Seats.Count == 0)
+            if (readResult.Status == EmbeddedLayoutReadStatus.Empty || readResult.Layout is null)
+            {
+                _logger.LogDebug("快照 {SnapshotId} 反序列化布局为 null，跳过", snapshot.Id);
+                return [];
+            }
+            var layout = readResult.Layout;
+            if (layout.Seats.Count == 0)
             {
                 _logger.LogDebug("快照 {SnapshotId} 的布局中无座位，跳过", snapshot.Id);
                 return [];
