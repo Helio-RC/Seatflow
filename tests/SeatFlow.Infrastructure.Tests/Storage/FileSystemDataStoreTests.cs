@@ -22,10 +22,11 @@ public class FileSystemDataStoreTests
         try
         {
             ILocalDataStore store = new FileSystemDataStore(root);
-            await store.WriteTextAsync("Venues/v1.venue.json", "{}");
-            await store.WriteTextAsync("Venues/v1.venue.json", "{\"a\":1}");
+            await store.WriteTextAsync("Venues/v1.venue.json", "{}", TestContext.Current.CancellationToken);
+            await store.WriteTextAsync("Venues/v1.venue.json", "{\"a\":1}", TestContext.Current.CancellationToken);
 
-            (await store.ReadTextAsync("Venues/v1.venue.json")).Should().Be("{\"a\":1}");
+            (await store.ReadTextAsync("Venues/v1.venue.json", TestContext.Current.CancellationToken))
+                .Should().Be("{\"a\":1}");
             Directory.GetFiles(Path.Combine(root, "Venues"), "*.tmp-*").Should().BeEmpty();
         }
         finally
@@ -41,7 +42,7 @@ public class FileSystemDataStoreTests
         try
         {
             ILocalDataStore store = new FileSystemDataStore(root);
-            await store.WriteTextAsync("Rosters/d1.roster.json", "{\"ok\":true}");
+            await store.WriteTextAsync("Rosters/d1.roster.json", "{\"ok\":true}", TestContext.Current.CancellationToken);
 
             // 目标路径换成目录 → 覆盖移动必然失败，原文件必须保持不变
             var target = Path.Combine(root, "Rosters", "d1.roster.json");
@@ -53,7 +54,7 @@ public class FileSystemDataStoreTests
             await act.Should().ThrowAsync<Exception>();
 
             File.Exists(backup).Should().BeTrue();
-            (await File.ReadAllTextAsync(backup)).Should().Be("{\"ok\":true}");
+            (await File.ReadAllTextAsync(backup, TestContext.Current.CancellationToken)).Should().Be("{\"ok\":true}");
             Directory.GetFiles(Path.Combine(root, "Rosters"), "*.tmp-*").Should().BeEmpty();
         }
         finally

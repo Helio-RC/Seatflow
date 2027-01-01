@@ -85,7 +85,8 @@ public class SeatingResultExportTests
         var layout = CreateLayout();
         var workspace = CreateWorkspace(layout);
 
-        var bytes = await facade.ExportSeatingPlanBytesAsync(workspace, layout, CreateOptions());
+        var bytes = await facade.ExportSeatingPlanBytesAsync(
+            workspace, layout, CreateOptions(), TestContext.Current.CancellationToken);
         var parse = new XlsxSeatingResultReader().Read(bytes);
 
         parse.Status.Should().Be(SeatingResultStatus.Ok);
@@ -108,7 +109,8 @@ public class SeatingResultExportTests
         var layout = CreateLayout();
         var workspace = CreateWorkspace(layout);
 
-        var bytes = await facade.ExportSeatingPlanBytesAsync(workspace, layout, CreateOptions());
+        var bytes = await facade.ExportSeatingPlanBytesAsync(
+            workspace, layout, CreateOptions(), TestContext.Current.CancellationToken);
 
         new XlsxSeatingResultReader().Read(bytes).Payload.Should().NotBeNull();
         await venueRepo.DidNotReceive().GetRawVenueFileAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -123,7 +125,8 @@ public class SeatingResultExportTests
 
         var options = CreateOptions();
         options.Perspective = LayoutPerspective.TeacherView;
-        var bytes = await facade.ExportSeatingPlanBytesAsync(workspace, layout, options);
+        var bytes = await facade.ExportSeatingPlanBytesAsync(
+            workspace, layout, options, TestContext.Current.CancellationToken);
 
         var parse = new XlsxSeatingResultReader().Read(bytes);
         parse.Status.Should().Be(SeatingResultStatus.Ok);
@@ -137,7 +140,8 @@ public class SeatingResultExportTests
         var (facade, _, _) = CreateFacade();
         var workspace = CreateWorkspace(CreateLayout());
 
-        var bytes = await facade.ExportSeatingPlanBytesAsync(workspace, null, CreateOptions());
+        var bytes = await facade.ExportSeatingPlanBytesAsync(
+            workspace, null, CreateOptions(), TestContext.Current.CancellationToken);
 
         var parse = new XlsxSeatingResultReader().Read(bytes);
         parse.Status.Should().Be(SeatingResultStatus.NotSeatFlow);

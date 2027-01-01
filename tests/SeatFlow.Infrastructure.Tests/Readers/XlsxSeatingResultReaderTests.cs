@@ -189,7 +189,7 @@ public class XlsxSeatingResultReaderTests
     }
 
     [Fact]
-    public void Read_FreeformPayload_ReturnsUnsupportedLayout()
+    public async Task Read_FreeformPayload_ReturnsUnsupportedLayout()
     {
         var layout = new ClassroomLayoutDefinition { Id = "f1", Name = "自由", LayoutType = LayoutType.Freeform };
         layout.Seats.Add(new FreeformSeat { Id = "f-seat-1", X = 10, Y = 20 });
@@ -207,15 +207,15 @@ public class XlsxSeatingResultReaderTests
         var model = LayoutSeatingExportModel.FromLayout(layout,
             new Dictionary<string, string> { ["f-seat-1"] = "stu-1" },
             new Dictionary<string, string> { ["stu-1"] = "张三" });
-        var bytes = new ExcelSeatingExporter(Substitute.For<ILogger<ExcelSeatingExporter>>())
-            .ExportLayoutBytesAsync(model, new ExportOptions { IncludeMetadata = true, Recovery = payload })
-            .GetAwaiter().GetResult();
+        var bytes = await new ExcelSeatingExporter(Substitute.For<ILogger<ExcelSeatingExporter>>())
+            .ExportLayoutBytesAsync(model, new ExportOptions { IncludeMetadata = true, Recovery = payload },
+                TestContext.Current.CancellationToken);
 
         Reader.Read(bytes).Status.Should().Be(SeatingResultStatus.UnsupportedLayout);
     }
 
     [Fact]
-    public void Read_EmptyLayout_ReturnsOkWithNoCells()
+    public async Task Read_EmptyLayout_ReturnsOkWithNoCells()
     {
         // 0 座位（空会场）也要允许导入：还原"空会场 + 名单"
         var layout = new ClassroomLayoutDefinition
@@ -232,9 +232,9 @@ public class XlsxSeatingResultReaderTests
         payload.ExpectedAssignments = [];
 
         var model = LayoutSeatingExportModel.FromLayout(layout, [], []);
-        var bytes = new ExcelSeatingExporter(Substitute.For<ILogger<ExcelSeatingExporter>>())
-            .ExportLayoutBytesAsync(model, new ExportOptions { IncludeMetadata = true, Recovery = payload })
-            .GetAwaiter().GetResult();
+        var bytes = await new ExcelSeatingExporter(Substitute.For<ILogger<ExcelSeatingExporter>>())
+            .ExportLayoutBytesAsync(model, new ExportOptions { IncludeMetadata = true, Recovery = payload },
+                TestContext.Current.CancellationToken);
 
         var parse = Reader.Read(bytes);
         parse.Status.Should().Be(SeatingResultStatus.Ok);

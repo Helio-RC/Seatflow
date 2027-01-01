@@ -137,7 +137,7 @@ public class SeatingResultImportTests
             new GridCellText(1, 1, "s1", "张\u200B三", null),
             new GridCellText(1, 2, "s2", " 李四 ", null));
 
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
         plan.Assignments.Should().HaveCount(2);
         plan.Assignments["s1"].Should().Be("stu-1");
@@ -156,13 +156,18 @@ public class SeatingResultImportTests
         workspace.TryAssignSeat("s1", "stu-1", out _);
         workspace.TryAssignSeat("s4", "stu-2", out _);
 
-        var studentBytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout, new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true });
+        var studentBytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout,
+            new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true },
+            TestContext.Current.CancellationToken);
         var teacherOptions = new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true, Perspective = LayoutPerspective.TeacherView };
-        var teacherBytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout, teacherOptions);
+        var teacherBytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout, teacherOptions,
+            TestContext.Current.CancellationToken);
 
         var reader = new XlsxSeatingResultReader();
-        var studentPlan = await harness.Facade.PrepareSeatingResultAsync(reader.Read(studentBytes));
-        var teacherPlan = await harness.Facade.PrepareSeatingResultAsync(reader.Read(teacherBytes));
+        var studentPlan = await harness.Facade.PrepareSeatingResultAsync(
+            reader.Read(studentBytes), TestContext.Current.CancellationToken);
+        var teacherPlan = await harness.Facade.PrepareSeatingResultAsync(
+            reader.Read(teacherBytes), TestContext.Current.CancellationToken);
 
         teacherPlan.Assignments.Should().BeEquivalentTo(studentPlan.Assignments);
         teacherPlan.Assignments.Should().Contain("s1", "stu-1").And.Contain("s4", "stu-2");
@@ -183,7 +188,7 @@ public class SeatingResultImportTests
             new GridCellText(1, 1, "s1", "张三", 0),
             new GridCellText(1, 2, "s2", "张三", 1));
 
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
         plan.Assignments.Should().HaveCount(2);
         plan.Assignments["s1"].Should().Be("stu-1");
@@ -204,7 +209,7 @@ public class SeatingResultImportTests
             new GridCellText(1, 1, "s1", "张三", null),
             new GridCellText(1, 2, "s2", "未分配", null));
 
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
         plan.Assignments.Should().BeEmpty();
         plan.Issues.Should().ContainSingle(i => i.Kind == SeatingResultIssueKind.AmbiguousName);
@@ -218,7 +223,7 @@ public class SeatingResultImportTests
             new GridCellText(1, 1, "s1", "不存在的名字", null),
             new GridCellText(1, 2, "s2", "李四", null));
 
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
         plan.Assignments.Should().ContainSingle().Which.Key.Should().Be("s2");
         plan.Issues.Should().ContainSingle(i => i.Kind == SeatingResultIssueKind.UnknownText && i.SeatId == "s1");
@@ -232,7 +237,7 @@ public class SeatingResultImportTests
             new GridCellText(1, 1, "s1", "张三", null),
             new GridCellText(1, 2, "s2", "张三", null));
 
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
         plan.Assignments.Should().ContainSingle().Which.Key.Should().Be("s1");
         plan.Issues.Should().ContainSingle(i => i.Kind == SeatingResultIssueKind.DuplicateSeat && i.SeatId == "s2");
@@ -243,7 +248,8 @@ public class SeatingResultImportTests
     {
         var harness = CreateHarness();
         var plan = await harness.Facade.PrepareSeatingResultAsync(
-            new SeatingResultParse { Status = SeatingResultStatus.Ok, Payload = CreatePayload(), CellTexts = [] });
+            new SeatingResultParse { Status = SeatingResultStatus.Ok, Payload = CreatePayload(), CellTexts = [] },
+            TestContext.Current.CancellationToken);
 
         plan.Assignments.Should().BeEmpty();
         plan.SeatCount.Should().Be(0);
@@ -254,9 +260,10 @@ public class SeatingResultImportTests
     {
         var harness = CreateHarness();
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
-        var commit = await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Temporary);
+        var commit = await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Temporary, TestContext.Current.CancellationToken);
 
         commit.IsTemporary.Should().BeTrue();
         commit.VenueWritten.Should().BeFalse();
@@ -264,7 +271,7 @@ public class SeatingResultImportTests
         await harness.VenueRepo.DidNotReceive().SaveAsync(Arg.Any<string>(), Arg.Any<ClassroomLayoutDefinition>(), Arg.Any<CancellationToken>());
         await harness.DatasetRepo.DidNotReceive().SaveAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<List<Student>>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
         harness.Snapshots.Should().BeEmpty();
-        (await harness.Facade.GetCurrentWorkspaceAsync()).Should().NotBeNull();
+        (await harness.Facade.GetCurrentWorkspaceAsync(TestContext.Current.CancellationToken)).Should().NotBeNull();
     }
 
     [Fact]
@@ -272,9 +279,10 @@ public class SeatingResultImportTests
     {
         var harness = CreateHarness();
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
-        var commit = await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Import);
+        var commit = await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Import, TestContext.Current.CancellationToken);
 
         commit.VenueWritten.Should().BeTrue();
         commit.RosterWritten.Should().BeTrue();
@@ -294,9 +302,10 @@ public class SeatingResultImportTests
 
         var payload = CreatePayload();
         var parse = CreateParse(payload, new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
-        var commit = await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Import);
+        var commit = await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Import, TestContext.Current.CancellationToken);
 
         plan.VenueWrite.Should().Be(SeatingVenueWrite.Conflict);
         await harness.VenueRepo.DidNotReceive().SaveAsync("v1", Arg.Any<ClassroomLayoutDefinition>(), Arg.Any<CancellationToken>());
@@ -313,9 +322,10 @@ public class SeatingResultImportTests
             .Returns(Task.FromException(new IOException("只读")));
 
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
-        var act = async () => await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Import);
+        var act = async () => await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Import, TestContext.Current.CancellationToken);
 
         (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*会场*");
         harness.Snapshots.Should().BeEmpty();
@@ -329,9 +339,10 @@ public class SeatingResultImportTests
             .Returns(Task.FromResult<List<Student>?>([new Student { Id = "other", Name = "别人" }]));
 
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
 
-        var commit = await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Import);
+        var commit = await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Import, TestContext.Current.CancellationToken);
 
         plan.RosterWrite.Should().Be(SeatingRosterWrite.Copy);
         commit.DatasetId.Should().NotBe("d1");
@@ -349,10 +360,11 @@ public class SeatingResultImportTests
         harness.VenueRepo.GetRawVenueFileAsync("v1", Arg.Any<CancellationToken>()).Returns(Task.FromResult<string?>(null));
 
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
-        await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Temporary);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
+        await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Temporary, TestContext.Current.CancellationToken);
 
-        var snapshot = await harness.Facade.CreateSnapshotAsync("手动保存");
+        var snapshot = await harness.Facade.CreateSnapshotAsync("手动保存", TestContext.Current.CancellationToken);
 
         snapshot.Should().NotBeNull();
         snapshot!.Metadata.Should().ContainKey("venueFile");
@@ -364,10 +376,11 @@ public class SeatingResultImportTests
     {
         var harness = CreateHarness();
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
-        await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Temporary);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
+        await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Temporary, TestContext.Current.CancellationToken);
 
-        var commit = await harness.Facade.SaveImportedResultAsync();
+        var commit = await harness.Facade.SaveImportedResultAsync(TestContext.Current.CancellationToken);
 
         commit.Should().NotBeNull();
         commit!.IsTemporary.Should().BeFalse();
@@ -396,13 +409,17 @@ public class SeatingResultImportTests
         workspace.TryAssignSeat("s4", "stu-2", out _);
 
         var studentBytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout,
-            new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true });
+            new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true },
+            TestContext.Current.CancellationToken);
         var teacherOptions = new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true, Perspective = LayoutPerspective.TeacherView };
-        var teacherBytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout, teacherOptions);
+        var teacherBytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout, teacherOptions,
+            TestContext.Current.CancellationToken);
 
         var reader = new XlsxSeatingResultReader();
-        var studentPlan = await harness.Facade.PrepareSeatingResultAsync(reader.Read(studentBytes));
-        var teacherPlan = await harness.Facade.PrepareSeatingResultAsync(reader.Read(teacherBytes));
+        var studentPlan = await harness.Facade.PrepareSeatingResultAsync(
+            reader.Read(studentBytes), TestContext.Current.CancellationToken);
+        var teacherPlan = await harness.Facade.PrepareSeatingResultAsync(
+            reader.Read(teacherBytes), TestContext.Current.CancellationToken);
 
         teacherPlan.Assignments.Should().BeEquivalentTo(studentPlan.Assignments);
         teacherPlan.Assignments.Should().Contain("s1", "stu-1").And.Contain("s4", "stu-2");
@@ -422,8 +439,10 @@ public class SeatingResultImportTests
         workspace.TryAssignSeat("s2", "stu-2", out _);
 
         var bytes = await harness.Facade.ExportSeatingPlanBytesAsync(workspace, layout,
-            new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true });
-        var plan = await harness.Facade.PrepareSeatingResultAsync(new XlsxSeatingResultReader().Read(bytes));
+            new ExportOptions { Format = ExportFormat.Excel, IncludeMetadata = true },
+            TestContext.Current.CancellationToken);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(
+            new XlsxSeatingResultReader().Read(bytes), TestContext.Current.CancellationToken);
 
         plan.Assignments.Should().Contain("s1", "stu-1").And.Contain("s2", "stu-2");
         plan.Issues.Should().NotContain(i => i.Kind == SeatingResultIssueKind.AmbiguousName);
@@ -435,13 +454,14 @@ public class SeatingResultImportTests
         // 临时导入 → 在工作台里手工挪动学生 → 保存：快照必须记录挪动后的结果，而不是 xlsx 里的旧分配
         var harness = CreateHarness();
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
-        await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Temporary);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
+        await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Temporary, TestContext.Current.CancellationToken);
 
-        var workspace = await harness.Facade.GetCurrentWorkspaceAsync();
+        var workspace = await harness.Facade.GetCurrentWorkspaceAsync(TestContext.Current.CancellationToken);
         workspace!.ApplySnapshotAssignments(new Dictionary<string, string> { ["s2"] = "stu-1" });
 
-        var commit = await harness.Facade.SaveImportedResultAsync();
+        var commit = await harness.Facade.SaveImportedResultAsync(TestContext.Current.CancellationToken);
 
         commit.Should().NotBeNull();
         harness.Snapshots.Should().ContainSingle();
@@ -456,10 +476,12 @@ public class SeatingResultImportTests
             .Returns(Task.FromResult<string?>("different-hash"));
 
         var parse = CreateParse(CreatePayload(), new GridCellText(1, 1, "s1", "张三", null));
-        var plan = await harness.Facade.PrepareSeatingResultAsync(parse);
-        await harness.Facade.CommitSeatingResultAsync(parse, plan, SeatingResultMode.Temporary);
+        var plan = await harness.Facade.PrepareSeatingResultAsync(parse, TestContext.Current.CancellationToken);
+        await harness.Facade.CommitSeatingResultAsync(
+            parse, plan, SeatingResultMode.Temporary, TestContext.Current.CancellationToken);
 
-        var commit = await harness.Facade.SaveImportedResultAsync(saveVenueAsNew: true);
+        var commit = await harness.Facade.SaveImportedResultAsync(
+            TestContext.Current.CancellationToken, saveVenueAsNew: true);
 
         commit.Should().NotBeNull();
         commit!.VenueId.Should().NotBe("v1");
