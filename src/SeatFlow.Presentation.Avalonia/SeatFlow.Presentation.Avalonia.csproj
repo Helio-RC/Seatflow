@@ -65,7 +65,7 @@
     <!-- B 路线 MVVM：ReactiveUI.Avalonia 12.1.9（依赖 ReactiveUI 28）。
          视图层保持普通 UserControl（trim 安全），VM 层使用 ReactiveObject/[Reactive]/ReactiveCommand。 -->
     <PackageReference Include="ReactiveUI.Avalonia" Version="12.1.9" />
-    <PackageReference Include="FluentIcons.Avalonia" Version="2.1.345" />
+    <PackageReference Include="FluentIcons.Avalonia" Version="2.1.348" />
     <PackageReference Include="Markdig" Version="1.8.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
